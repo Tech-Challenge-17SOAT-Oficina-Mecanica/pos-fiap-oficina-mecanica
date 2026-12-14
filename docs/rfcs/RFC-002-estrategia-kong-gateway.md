@@ -431,7 +431,7 @@ config:
 
 ## Alternativas consideradas
 
-**Gateway:** a escolha do Kong e a comparação com AWS API Gateway, Traefik e o NLB atual estão na
+**Gateway:** a escolha do Kong e a comparação com as alternativas estão na
 [ADR-002](../adrs/ADR-002-kong-como-api-gateway.md).
 
 **Onde validar o JWT:**
