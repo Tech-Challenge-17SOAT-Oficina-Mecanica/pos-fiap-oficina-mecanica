@@ -11,6 +11,12 @@
 [ADR-003 – New Relic](../adrs/ADR-003-new-relic-para-observabilidade.md) e
 [RFC-002 – Estratégia do Kong Gateway](RFC-002-estrategia-kong-gateway.md)
 
+> **Dependências em revisão:** os documentos acima ainda estão em pull requests abertas e só
+> aparecem nesta pasta depois do merge: ADR-001 ([#86](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/pos-fiap-oficina-mecanica/pull/86)),
+> ADR-002 ([#87](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/pos-fiap-oficina-mecanica/pull/87)),
+> ADR-003 ([#88](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/pos-fiap-oficina-mecanica/pull/88))
+> e RFC-002 ([#90](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/pos-fiap-oficina-mecanica/pull/90)).
+
 ## Resumo
 
 Detalhar a função AWS Lambda que autentica o cliente pelo CPF: em Go, acionada pelo Kong sem
@@ -190,7 +196,7 @@ precisa destas opções:
 
 | Opção do plugin | Valor | Motivo |
 | --- | --- | --- |
-| `function_name` | nome da função do ambiente | Cada ambiente aciona a própria função |
+| `function_name` e `qualifier` | nome da função do ambiente e o alias `live` | Cada ambiente aciona a própria função, na versão promovida (seção 9) |
 | `aws_region` | `us-east-1` | Região da ADR-001 |
 | `awsgateway_compatible` | `true` | O evento chega no formato do API Gateway, que a função lê com `events.APIGatewayProxyRequest` |
 | `is_proxy_integration` | `true` | O Kong usa o `statusCode`, os headers e o corpo devolvidos pela função, e assim o `401` e o Problem Details chegam ao cliente como a função respondeu |
@@ -243,8 +249,8 @@ WHERE documento = $1
   no pacote, como a imagem da API já faz. O pool fica em uma variável global, com no máximo duas
   conexões, para ser reaproveitado entre invocações do mesmo ambiente de execução. O timeout de
   conexão é de 3 s e o de consulta, de 2 s.
-- A concorrência reservada de 5 limita a função a no máximo 10 conexões no Aurora, que também atende
-  a API (HPA) de homologação e de produção.
+- A concorrência reservada de 5 limita a função de cada ambiente a no máximo 10 conexões no Aurora,
+  que também atende a API (HPA) de homologação e de produção.
 
 ### 6. Geração, assinatura, expiração e validação do JWT
 
@@ -270,8 +276,13 @@ O token segue o contrato da RFC-002, para que o plugin `jwt` do Kong encontre o 
   token do cliente passar só nas quatro rotas de cliente. A API confere de novo a assinatura, o
   escopo e se a OS é do cliente.
 
-**Dependência na API**, fora do escopo desta RFC: as correções das limitações 1 a 3 da RFC-002 e uma
-rota para o cliente listar as próprias OS (ver [Pontos em aberto](#pontos-em-aberto)).
+**Dependências na API**, fora do escopo desta RFC:
+
+- as correções das limitações 1 a 3 da RFC-002;
+- **autorização na própria API:** o middleware recusa com `403` todo token com `clienteId` fora das
+  quatro rotas de cliente, mesmo que ele traga `os:ler`. A ACL do Kong não basta, porque `ClusterIP`
+  não impede outros pods do cluster de chamar a API direto, e `GET /ordens-servico` aceita `os:ler`;
+- uma rota para o cliente listar as próprias OS (ver [Pontos em aberto](#pontos-em-aberto)).
 
 ### 7. Segurança das credenciais, permissões IAM e acesso ao banco
 
@@ -294,11 +305,18 @@ produção, o recomendado é o Secrets Manager com rotação.
 - **Execução da função:** no AWS Academy não é possível criar funções IAM. A função usa a role que a
   conta oferece (LabRole), lida por `data "aws_iam_role"`, como o Terraform atual já faz com as roles
   do cluster e dos nós.
-- **Quem aciona a função:** só o Kong, com a role do nó do EKS. A função não tem Function URL nem
-  integração com o AWS API Gateway.
+- **Quem aciona a função:** no fluxo previsto, o Kong, com a role do nó do EKS. A função não tem
+  Function URL nem integração com o AWS API Gateway.
+- **Limitação no Academy:** essa role é do node group, não do Kong. Qualquer pod que alcance o serviço
+  de metadados do nó, e qualquer pessoa com as credenciais da conta, também consegue acionar a função
+  sem passar pelo limite por IP do Kong. No laboratório isso fica registrado como limitação: a
+  concorrência reservada limita o volume, a resposta não traz dados pessoais e o alerta de tentativas
+  negadas (seção 8) mostra o abuso.
 - **Ambiente real:** uma role de execução dedicada, só com `AWSLambdaVPCAccessExecutionRole` (rede na
-  VPC e escrita no CloudWatch Logs), e a role do nó com permissão `lambda:InvokeFunction` apenas nas
-  funções de autenticação.
+  VPC e escrita no CloudWatch Logs), e uma identidade IAM exclusiva do Kong (EKS Pod Identity ou IRSA)
+  com `lambda:InvokeFunction` apenas nas funções de autenticação. A política de recurso da função
+  aceita só essa identidade, e os demais pods ficam sem acesso às credenciais do nó (IMDSv2 com limite
+  de um salto).
 
 **Rede**
 
@@ -309,7 +327,8 @@ produção, o recomendado é o Secrets Manager com rotação.
   a internet só importa para a observabilidade (seção 8).
 
 **Proteção contra abuso:** o limite por IP é do Kong (5 por minuto no login por CPF, RFC-002). A
-concorrência reservada de 5 protege o Aurora mesmo se o limite do Kong falhar.
+concorrência reservada de 5 protege o Aurora mesmo quando o limite do Kong é contornado, por falha
+ou por uma chamada que não passa por ele.
 
 ### 8. Tratamento de erros, logs e observabilidade
 
@@ -369,7 +388,7 @@ Sem saída, o trace do Kong mais o `correlationId` nos logs bastam para localiza
 | Unitário: apresentação | Eventos `APIGatewayProxyRequest` como o Kong envia, para cada linha da tabela de erros, e o corpo Problem Details |
 | Arquitetura | Direção das dependências entre as camadas, no mesmo modelo de [tests/architecture](../../tests/architecture/dependencies_test.go) |
 | Integração | PostgreSQL efêmero com as migrations da API aplicadas, conferindo cliente ativo, inativo, inexistente e cadastro com CNPJ, além da permissão só de leitura do usuário |
-| Contrato | Um token emitido pela função com um segredo de teste é validado pelo `JWT.Validar` da API e precisa abrir `GET /ordens-servico/{osId}` de uma OS do cliente e devolver `403` na OS de outro cliente |
+| Contrato | Um token emitido pela função com um segredo de teste é validado pelo `JWT.Validar` da API e precisa abrir `GET /ordens-servico/{osId}` de uma OS do cliente e devolver `403` na OS de outro cliente e em `GET /ordens-servico`, chamando a API direto, sem o Kong |
 | Smoke pós-deploy | `POST /autenticacao/cpf` pelo endereço HTTPS do Kong, com o CPF do seed, devolve `200`, e o token abre a OS correspondente |
 
 O smoke test cobre o critério 3 da RFC-002, e o teste de contrato antecipa o critério 4.
@@ -385,9 +404,13 @@ O smoke test cobre o critério 3 da RFC-002, e o teste de contrato antecipa o cr
 - **O que o Terraform da função cria:** `aws_lambda_function` com concorrência reservada, o SG da
   função, a regra no SG do Aurora e o grupo de logs com retenção de 14 dias e o filtro de assinatura
   para o New Relic.
-- **Um alias por ambiente:** `homologacao` e `producao`, cada um com as próprias variáveis. O plugin
-  `aws-lambda` de cada ambiente aponta para o alias correspondente. Voltar o alias para a versão
-  anterior desfaz um deploy em segundos.
+- **Uma função por ambiente:** `oficina-auth-cpf-homologacao` e `oficina-auth-cpf-producao`, cada
+  uma com as próprias variáveis (banco, usuário e segredos) e a própria concorrência reservada. Um alias
+  não serve para separar ambientes, porque não tem variáveis próprias: ele só aponta para uma versão
+  publicada, que carrega a configuração.
+- **Alias `live` para promoção e rollback:** o plugin `aws-lambda` de cada ambiente aciona o alias
+  `live` da função do seu ambiente. Cada deploy publica uma versão e move o alias. Voltar o alias para
+  a versão anterior desfaz o deploy em segundos.
 - **Usuário do banco:** uma migration Flyway no repositório da API cria a role `oficina_auth_cpf` sem
   login (`NOLOGIN`) e o `GRANT` por coluna. A criação é idempotente (`IF NOT EXISTS` em um bloco `DO`),
   porque a role vale para o servidor PostgreSQL inteiro e as mesmas migrations rodam no Docker Compose,
@@ -404,7 +427,8 @@ O smoke test cobre o critério 3 da RFC-002, e o teste de contrato antecipa o cr
 3. Repositório da API: migration da role `oficina_auth_cpf` e as correções das limitações 1 a 3 da
    RFC-002.
 4. `app-lambda-oficina-auth`: código, testes, Terraform e as duas pipelines.
-5. Repositório da API: rota e plugins do Kong apontando para o alias de cada ambiente.
+5. Repositório da API: rota e plugins do Kong apontando para o alias `live` da função de cada
+   ambiente.
 6. New Relic: assinatura dos logs, dashboard do login por CPF e alertas.
 
 ## Impacto esperado
@@ -414,7 +438,8 @@ O smoke test cobre o critério 3 da RFC-002, e o teste de contrato antecipa o cr
 - O cliente passa a ter acesso autenticado para acompanhar a OS e decidir orçamentos, o que fecha a
   lacuna da aprovação externa levantada na Fase 2.
 - A autenticação escala sozinha e só gera custo quando é usada, sem ocupar os nós do EKS (ADR-001).
-- A função não tem endereço público: a única entrada é o Kong, com HTTPS e limite por IP.
+- A função não tem endereço público: para quem está fora da AWS, a entrada é o Kong, com HTTPS e
+  limite por IP.
 - A API e o Kong aceitam o token sem nenhuma mudança na validação da assinatura.
 
 **Riscos**
@@ -424,7 +449,8 @@ O smoke test cobre o critério 3 da RFC-002, e o teste de contrato antecipa o cr
 | Quem souber o CPF de outra pessoa entra como ela e pode **aprovar ou recusar orçamentos** em nome dela | Token de 1 hora, ACL restrita a quatro rotas, nenhum dado pessoal na resposta, limite por IP e alerta de tentativas negadas. A solução de verdade é o OTP (ver Alternativas) |
 | O Kong não conseguir acionar a função com a role do nó no Academy | É o primeiro teste da implementação. Se falhar, a alternativa é Function URL com um header secreto que só o Kong envia, a decidir junto com a RFC-002 |
 | `JWT_SECRET` compartilhado entre a API, o Kong e a função: se vazar num lugar, vale nos três | Só em Secret e em variável criptografada, nunca em log. RS256 como evolução, como registra a RFC-002 |
-| A API confiar só na ACL do Kong para barrar o cliente na listagem de OS | A API fica em `ClusterIP` (RFC-002), então só o Kong chega nela. Escopos exclusivos de cliente na API seriam uma segunda barreira (ver Alternativas) |
+| Uso do token de cliente na listagem geral de OS por um caminho que não passa pelo Kong | `ClusterIP` não restringe a origem: outros pods do cluster, inclusive do outro ambiente, chegam à API. Por isso a API recusa token de cliente fora das quatro rotas de cliente (seção 6), sem depender da ACL do Kong. Uma NetworkPolicy aceitando só o Kong é um reforço opcional |
+| Acionamento da função sem passar pelo Kong, com a role do nó ou as credenciais da conta | Limitação do Academy (seção 7). Concorrência reservada, resposta sem dados pessoais e alerta de tentativas negadas. No ambiente real, identidade IAM exclusiva do Kong |
 | Esgotar as conexões do Aurora | Pool de no máximo duas conexões por ambiente de execução e concorrência reservada de 5 |
 | Cold start na VPC somado ao TLS com o banco | Go é o runtime mais rápido nesse ponto, e o pool é reaproveitado entre invocações. A primeira chamada deve ficar abaixo de 1 s, a confirmar no smoke test |
 
@@ -458,7 +484,7 @@ O smoke test cobre o critério 3 da RFC-002, e o teste de contrato antecipa o cr
 | Function URL com header secreto | Daria um endereço público à função. Fica como alternativa se o Kong não conseguir acionar a função pela role do nó |
 | Login de cliente dentro da própria API Go | O enunciado pede uma função serverless, e a autenticação ficaria acoplada à disponibilidade da API |
 | Função consultando a API (`GET /clientes?documento=`) em vez do banco | Exigiria uma credencial interna com `clientes:ler`, que devolve dados pessoais completos. A leitura direta de quatro colunas com um usuário restrito expõe menos |
-| Escopos exclusivos de cliente na API (`cliente:os:ler` e `cliente:orcamentos:decidir`) | Dariam uma segunda barreira, mas a RFC-002 e a ADR-002 mantêm os escopos atuais e restringem o cliente pela ACL do Kong. Fica como reforço possível, a discutir junto com a RFC-002 |
+| Escopos exclusivos de cliente na API (`cliente:os:ler` e `cliente:orcamentos:decidir`) | Também resolveriam a autorização na API, mas mudariam os escopos que a ADR-002 e a RFC-002 mantêm. Recusar token com `clienteId` fora das rotas de cliente tem o mesmo efeito sem mudar o contrato do token |
 | Amazon Cognito | Já suporta MFA e OTP, mas exige trocar a validação para RS256 com JWKS no Kong e na API, e sincronizar os clientes entre o banco e o User Pool. É candidato se o OTP for adotado |
 | Assinatura assimétrica (RS256 com chave no KMS) | É mais segura, porque só a função poderia emitir tokens. Fica como evolução, como registra a RFC-002 |
 | Secrets Manager para `JWT_SECRET` e senha do banco | Recomendado em produção, por causa da rotação e da auditoria. Ficou de fora porque exige um VPC endpoint ou um NAT Gateway, cobrados por hora |
@@ -490,7 +516,7 @@ autenticação, e as duas rotas cabem no mesmo limite por IP do Kong.
 | 2 | Validade do token do cliente, que a RFC-002 deixou entre 1 e 24 horas | 1 hora, igual ao token da equipe |
 | 3 | `JWT_SECRET` e senha do banco em variável criptografada ou no Secrets Manager (ponto 3 da RFC-002) | Variável criptografada no desafio. Secrets Manager em produção |
 | 4 | A VPC terá saída para a internet (NAT) para a função enviar traces ao New Relic, como a ADR-003 prevê? | Sem NAT no desafio: logs pelo CloudWatch e trace pelo Kong. Com NAT, acrescentar spans da própria função |
-| 5 | Homologação e produção usam bancos ou usuários separados no Aurora? | Um usuário `oficina_auth_cpf` por banco, com o alias de cada ambiente apontando para o seu |
+| 5 | Homologação e produção usam bancos ou usuários separados no Aurora? | Um usuário `oficina_auth_cpf` por banco, e a função de cada ambiente com as credenciais do seu |
 | 6 | Rota para o cliente listar as próprias OS, que precisa entrar na ACL do Kong da RFC-002 | Criar no repositório da API, filtrada pelo `clienteId` do token, e incluir na lista de rotas do cliente |
 | 7 | O token emitido só com CPF já pode aprovar e recusar orçamentos, ou só consultar até existir o OTP? | Liberar os dois, porque o desafio pede o fluxo completo, com o risco registrado. Rever ao adotar o OTP |
 | 8 | O e-mail de orçamento continua usando `GerarCliente` (token por OS) para um link direto? | Apontar para o login por CPF e remover `GerarCliente` quando não houver mais uso |
