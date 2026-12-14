@@ -4,8 +4,6 @@
 
 **Status:** Aceita
 
-**Proposta de origem:** [RFC-001 – Escolha da provedora de nuvem](../rfcs/RFC-001-escolha-da-nuvem.md)
-
 ## Contexto
 
 O sistema da oficina nasceu como um MVP executado localmente. Ele organizou o atendimento, as ordens de
@@ -32,7 +30,22 @@ Escolhemos a AWS por três motivos:
    rede privada.
 2. **Reduz o trabalho de operação.** EKS, Aurora e Lambda são gerenciados, o que é importante para um time
    de cinco pessoas.
-3. **Tem custo viável.** Os créditos do AWS Academy permitem executar o projeto sem investimento inicial.
+3. **Tem custo viável pelo AWS Academy.** A FIAP oferece aos alunos acesso ao AWS Academy, com créditos
+   para usar a AWS sem custo para o grupo.
+
+### Benefício do AWS Academy pela FIAP
+
+O AWS Academy é o programa da AWS para instituições de ensino. Pela parceria com a FIAP, o grupo recebe:
+
+- **Créditos sem custo:** o projeto roda na AWS sem cartão de crédito e sem investimento do grupo.
+- **Sem cobrança inesperada:** quando os créditos acabam, os recursos param, em vez de gerar fatura.
+- **Os mesmos serviços de uma conta real:** EKS, Aurora, Lambda e os demais serviços desta decisão estão
+  disponíveis, então o que aprendemos e configuramos vale fora do curso.
+- **Uma conta para o grupo:** os cinco integrantes trabalham sobre a mesma infraestrutura, sem dividir
+  despesas.
+
+Nenhuma outra nuvem que avaliamos tem esse benefício pela FIAP. Sem ele, o grupo pagaria pela
+infraestrutura ou dependeria de testes gratuitos com prazo.
 
 ### Serviços utilizados
 
@@ -63,13 +76,6 @@ flowchart LR
 ```
 
 ## Alternativas consideradas
-
-| Critério | AWS | Azure | Google Cloud | Servidor próprio |
-| --- | --- | --- | --- | --- |
-| Kubernetes | EKS | AKS | GKE | Mantido pelo time |
-| Banco PostgreSQL | Aurora | Azure Database for PostgreSQL | AlloyDB ou Cloud SQL | Mantido pelo time |
-| Função serverless | Lambda | Azure Functions | Cloud Run functions | Mantida pelo time |
-| Investimento inicial | Coberto pelo AWS Academy | Fora dos créditos do Academy | Fora dos créditos do Academy | Compra de equipamentos |
 
 - **Azure:** atende à arquitetura e se destaca em empresas que já usam o ecossistema Microsoft, o que não
   é o caso do projeto. Foi descartada por não contar com os créditos.
