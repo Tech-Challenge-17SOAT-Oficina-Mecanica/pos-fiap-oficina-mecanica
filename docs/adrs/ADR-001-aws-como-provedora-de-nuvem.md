@@ -78,7 +78,7 @@ flowchart LR
 ## Alternativas consideradas
 
 - **Azure:** atende à arquitetura e se destaca em empresas que já usam o ecossistema Microsoft, o que não
-  é o caso do projeto. Foi descartada por não contar com os créditos.
+  é o caso do projeto. Foi descartada por não ter o benefício do AWS Academy.
 - **Google Cloud:** atende à arquitetura e tem um Kubernetes muito maduro. Foi descartada pelo mesmo motivo.
 - **Servidor próprio:** evita a dependência de uma nuvem, mas deixa com o time a compra, a segurança
   e a manutenção dos equipamentos.
