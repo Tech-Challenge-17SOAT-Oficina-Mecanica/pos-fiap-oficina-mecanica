@@ -74,7 +74,7 @@ flowchart LR
     nlb --> kong["Kong Gateway<br/>namespace kong"]
     kong -->|"POST /autenticacao/cpf"| lambda["AWS Lambda<br/>login por CPF"]
     kong -->|"demais rotas"| api["oficina-api<br/>Service ClusterIP"]
-    lambda --> db[("Aurora Serverless v2")]
+    lambda --> db[("Banco de dados")]
     api --> db
     kong -.->|OpenTelemetry| nr["New Relic"]
     api -.->|OpenTelemetry| nr
@@ -88,7 +88,7 @@ sequenceDiagram
     participant C as Cliente
     participant K as Kong
     participant L as Lambda
-    participant DB as Aurora
+    participant DB as Banco de dados
     participant A as API
     C->>K: POST /autenticacao/cpf com o CPF
     K->>K: confere o limite por IP
