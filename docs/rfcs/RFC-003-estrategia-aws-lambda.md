@@ -20,7 +20,7 @@
 ## Resumo
 
 Detalhar a função AWS Lambda que autentica o cliente pelo CPF: em Go, acionada pelo Kong sem
-endereço público, ela confirma no Aurora que o cliente está cadastrado e ativo e devolve um JWT que
+endereço público, ela confirma no banco de dados que o cliente está cadastrado e ativo e devolve um JWT que
 o Kong e a API já sabem validar.
 
 ## Problema
@@ -61,7 +61,7 @@ sequenceDiagram
     participant C as Cliente
     participant K as Kong
     participant L as Lambda oficina-auth-cpf
-    participant DB as Aurora
+    participant DB as Banco de dados
     C->>K: POST /autenticacao/cpf com o CPF (HTTPS)
     K->>K: confere o limite por IP e gera o X-Correlation-ID
     K->>L: aciona a função (plugin aws-lambda)
@@ -85,7 +85,7 @@ flowchart TB
         Kong["Kong Gateway · EKS"]
         API["API da oficina · EKS"]
         L["Lambda oficina-auth-cpf<br/>SG próprio"]
-        DB[("Aurora Serverless v2<br/>PostgreSQL privado")]
+        DB[("Banco de dados<br/>PostgreSQL privado")]
     end
     subgraph OBS["Observabilidade"]
         CW["CloudWatch Logs"]
@@ -103,7 +103,7 @@ flowchart TB
 ```
 
 O Kong aciona a função pela API da AWS (`Invoke`), e não pela rede: a Lambda não tem endereço
-público nem Function URL. Ela fica dentro da VPC só para alcançar o Aurora.
+público nem Function URL. Ela fica dentro da VPC só para alcançar o banco de dados.
 
 ### 1. Linguagem, runtime e estrutura
 
@@ -133,7 +133,7 @@ app-lambda-oficina-auth/
 │   └── presentation/                   # traduz o evento do Kong para o caso de uso e devolve a resposta
 ├── tests/architecture/                 # mesma verificação de direção das dependências da API
 ├── infra/                              # Terraform da função
-├── certs/global-bundle.pem             # certificados públicos da AWS para o TLS com o Aurora
+├── certs/global-bundle.pem             # certificados públicos da AWS para o TLS com o banco de dados
 └── go.mod
 ```
 
@@ -234,8 +234,8 @@ WHERE documento = $1
   um cliente ativo por documento. A consulta usa esse índice.
 - Cliente inativo (D-19: `ativo = false`) não autentica. Se o cliente for reativado, o mesmo CPF
   volta a funcionar.
-- A consulta usa só PostgreSQL padrão e funciona igual no Aurora, no RDS atual e no PostgreSQL local.
-  Isso segue a ADR-001, que pede evitar recursos exclusivos do Aurora.
+- A consulta usa só PostgreSQL padrão e funciona igual em qualquer banco de dados PostgreSQL, na AWS ou local.
+  Isso segue a ADR-001, que pede manter a compatibilidade com PostgreSQL.
 - A função usa um usuário próprio do banco, `oficina_auth_cpf`, com permissão só de leitura nas
   colunas necessárias:
 
@@ -249,7 +249,7 @@ WHERE documento = $1
   no pacote, como a imagem da API já faz. O pool fica em uma variável global, com no máximo duas
   conexões, para ser reaproveitado entre invocações do mesmo ambiente de execução. O timeout de
   conexão é de 3 s e o de consulta, de 2 s.
-- A concorrência reservada de 5 limita a função de cada ambiente a no máximo 10 conexões no Aurora,
+- A concorrência reservada de 5 limita a função de cada ambiente a no máximo 10 conexões no banco de dados,
   que também atende a API (HPA) de homologação e de produção.
 
 ### 6. Geração, assinatura, expiração e validação do JWT
@@ -290,13 +290,13 @@ O token segue o contrato da RFC-002, para que o plugin `jwt` do Kong encontre o 
 | --- | --- | --- |
 | `JWT_SECRET` | Secret da organização no GitHub, o mesmo usado pela API e pelo Kong | Variável de ambiente da função, criptografada em repouso pelo KMS com a chave gerenciada pela AWS |
 | Senha de `oficina_auth_cpf` | Secret da organização no GitHub, compartilhado com o repositório da API | Variável de ambiente da função, também criptografada |
-| Endpoint do Aurora, VPC, sub-redes e SG do banco | Saídas do Terraform da infraestrutura | Lidas do estado remoto no S3 pelo Terraform da função |
+| Endpoint do banco de dados, VPC, sub-redes e SG do banco | Saídas do Terraform da infraestrutura | Lidas do estado remoto no S3 pelo Terraform da função |
 
 Nenhum segredo vai para o repositório, para os logs ou para a resposta. O Terraform recebe os
 segredos por `TF_VAR_*`, como já acontece hoje em `provision-aws.yml`.
 
 **Por que variáveis de ambiente e não o Secrets Manager** (ponto em aberto 3 da RFC-002): a função
-roda dentro da VPC para alcançar o Aurora. Ler o Secrets Manager exigiria um VPC endpoint, cobrado por
+roda dentro da VPC para alcançar o banco de dados. Ler o Secrets Manager exigiria um VPC endpoint, cobrado por
 hora em cada zona, ou uma saída para a internet. No desafio, a variável criptografada atende. Em
 produção, o recomendado é o Secrets Manager com rotação.
 
@@ -321,13 +321,13 @@ produção, o recomendado é o Secrets Manager com rotação.
 **Rede**
 
 - A função usa sub-redes privadas da VPC e ganha um security group próprio, **sem regras de entrada**.
-- O Terraform cria uma regra no SG do Aurora liberando a porta 5432 a partir do SG da função. Para isso,
+- O Terraform cria uma regra no SG do banco de dados liberando a porta 5432 a partir do SG da função. Para isso,
   o Terraform da infraestrutura precisa exportar a VPC, as sub-redes e o SG do banco.
-- A função não precisa de internet para autenticar: a única dependência dela é o Aurora. A saída para
+- A função não precisa de internet para autenticar: a única dependência dela é o banco de dados. A saída para
   a internet só importa para a observabilidade (seção 8).
 
 **Proteção contra abuso:** o limite por IP é do Kong (5 por minuto no login por CPF, RFC-002). A
-concorrência reservada de 5 protege o Aurora mesmo quando o limite do Kong é contornado, por falha
+concorrência reservada de 5 protege o banco de dados mesmo quando o limite do Kong é contornado, por falha
 ou por uma chamada que não passa por ele.
 
 ### 8. Tratamento de erros, logs e observabilidade
@@ -398,11 +398,11 @@ O smoke test cobre o critério 3 da RFC-002, e o teste de contrato antecipa o cr
 | Etapa | No repositório `app-lambda-oficina-auth` |
 | --- | --- |
 | 1. Verificações automáticas (PR e push na `main`) | `go vet`, testes, cobertura mínima de 80% e build do `bootstrap`, mais `terraform init -backend=false`, `validate` e `terraform test` com mocks |
-| 2. Provisionamento | Não muda nada na função. A infraestrutura (VPC, EKS e Aurora) precisa existir e exportar as saídas da seção 7 |
+| 2. Provisionamento | Não muda nada na função. A infraestrutura (VPC, EKS e banco de dados) precisa existir e exportar as saídas da seção 7 |
 | 3. Deploy manual (Run workflow) | Exige CI aprovado no SHA escolhido, confere a conta esperada e usa as credenciais de sessão do Academy. Gera o `.zip` com o `bootstrap` e os certificados, aplica o Terraform da função (estado no mesmo bucket S3, chave própria), publica uma nova versão e roda o smoke test |
 
 - **O que o Terraform da função cria:** `aws_lambda_function` com concorrência reservada, o SG da
-  função, a regra no SG do Aurora e o grupo de logs com retenção de 14 dias e o filtro de assinatura
+  função, a regra no SG do banco de dados e o grupo de logs com retenção de 14 dias e o filtro de assinatura
   para o New Relic.
 - **Uma função por ambiente:** `oficina-auth-cpf-homologacao` e `oficina-auth-cpf-producao`, cada
   uma com as próprias variáveis (banco, usuário e segredos) e a própria concorrência reservada. Um alias
@@ -416,7 +416,7 @@ O smoke test cobre o critério 3 da RFC-002, e o teste de contrato antecipa o cr
   porque a role vale para o servidor PostgreSQL inteiro e as mesmas migrations rodam no Docker Compose,
   no Kind e nos bancos temporários da CI. A senha **não** fica na migration: o Job de migrations do
   deploy da API ativa o login com `ALTER ROLE oficina_auth_cpf LOGIN PASSWORD ...`, lendo o Secret da
-  organização. O Job roda dentro do EKS, porque o Aurora não é acessível de fora da VPC.
+  organização. O Job roda dentro do EKS, porque o banco de dados não é acessível de fora da VPC.
 - **Merge não faz deploy**, igual aos workflows AWS atuais.
 
 ### Passos de implementação
@@ -451,7 +451,7 @@ O smoke test cobre o critério 3 da RFC-002, e o teste de contrato antecipa o cr
 | `JWT_SECRET` compartilhado entre a API, o Kong e a função: se vazar num lugar, vale nos três | Só em Secret e em variável criptografada, nunca em log. RS256 como evolução, como registra a RFC-002 |
 | Uso do token de cliente na listagem geral de OS por um caminho que não passa pelo Kong | `ClusterIP` não restringe a origem: outros pods do cluster, inclusive do outro ambiente, chegam à API. Por isso a API recusa token de cliente fora das quatro rotas de cliente (seção 6), sem depender da ACL do Kong. Uma NetworkPolicy aceitando só o Kong é um reforço opcional |
 | Acionamento da função sem passar pelo Kong, com a role do nó ou as credenciais da conta | Limitação do Academy (seção 7). Concorrência reservada, resposta sem dados pessoais e alerta de tentativas negadas. No ambiente real, identidade IAM exclusiva do Kong |
-| Esgotar as conexões do Aurora | Pool de no máximo duas conexões por ambiente de execução e concorrência reservada de 5 |
+| Esgotar as conexões do banco de dados | Pool de no máximo duas conexões por ambiente de execução e concorrência reservada de 5 |
 | Cold start na VPC somado ao TLS com o banco | Go é o runtime mais rápido nesse ponto, e o pool é reaproveitado entre invocações. A primeira chamada deve ficar abaixo de 1 s, a confirmar no smoke test |
 
 **Impactos operacionais**
@@ -460,7 +460,7 @@ O smoke test cobre o critério 3 da RFC-002, e o teste de contrato antecipa o cr
 - As credenciais de sessão do Academy expiram, e os Secrets precisam ser renovados antes de cada
   deploy, como já acontece hoje.
 - Para remover a infraestrutura, o estado da função sai **antes** do estado do banco, porque depende
-  do SG do Aurora.
+  do SG do banco de dados.
 
 **Custos** (estimativa para o volume do desafio)
 
@@ -516,7 +516,7 @@ autenticação, e as duas rotas cabem no mesmo limite por IP do Kong.
 | 2 | Validade do token do cliente, que a RFC-002 deixou entre 1 e 24 horas | 1 hora, igual ao token da equipe |
 | 3 | `JWT_SECRET` e senha do banco em variável criptografada ou no Secrets Manager (ponto 3 da RFC-002) | Variável criptografada no desafio. Secrets Manager em produção |
 | 4 | A VPC terá saída para a internet (NAT) para a função enviar traces ao New Relic, como a ADR-003 prevê? | Sem NAT no desafio: logs pelo CloudWatch e trace pelo Kong. Com NAT, acrescentar spans da própria função |
-| 5 | Homologação e produção usam bancos ou usuários separados no Aurora? | Um usuário `oficina_auth_cpf` por banco, e a função de cada ambiente com as credenciais do seu |
+| 5 | Homologação e produção usam bancos de dados ou usuários separados? | Um usuário `oficina_auth_cpf` por banco, e a função de cada ambiente com as credenciais do seu |
 | 6 | Rota para o cliente listar as próprias OS, que precisa entrar na ACL do Kong da RFC-002 | Criar no repositório da API, filtrada pelo `clienteId` do token, e incluir na lista de rotas do cliente |
 | 7 | O token emitido só com CPF já pode aprovar e recusar orçamentos, ou só consultar até existir o OTP? | Liberar os dois, porque o desafio pede o fluxo completo, com o risco registrado. Rever ao adotar o OTP |
 | 8 | O e-mail de orçamento continua usando `GerarCliente` (token por OS) para um link direto? | Apontar para o login por CPF e remover `GerarCliente` quando não houver mais uso |
