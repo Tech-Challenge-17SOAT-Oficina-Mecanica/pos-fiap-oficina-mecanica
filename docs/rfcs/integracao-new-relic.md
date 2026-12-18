@@ -314,6 +314,15 @@ Esta RFC consolida a proposta discutida. A implementação depende da confirmaç
 
 ## 19. Compatibilidade com decisões e PRs relacionadas
 
+O plano de execução está em [Tarefas de implementação](tarefas-integracao-new-relic.md).
+
+### Ajustes adicionais para revisão conjunta
+
+- **Contrato de autenticação:** adotar como proposta `400` para corpo ou CPF com formato inválido e `401` genérico para CPF válido inexistente ou cliente inativo, conforme a PR #91. A PR #90 precisa refletir essa distinção. A aprovação do contrato compete às duas propostas.
+- **Validade do JWT:** propor uma hora, conforme a PR #91, encerrando a alternativa de 24 horas nos pontos em aberto da PR #90 após aprovação conjunta.
+- **Dados sensíveis:** omitir o campo CPF dos logs, inclusive mascarado. Usar `correlationId`, identificadores de trace, resultado e duração para investigação. Revisar o exemplo da PR #91 antes da implementação.
+- **Disponibilidade externa:** configurar um monitor HTTP no New Relic para `GET /health` pela entrada HTTPS do Kong. Propor frequência de um minuto, sujeita à disponibilidade e ao custo do plano. Definir localização, timeout e janela de alerta antes de ativar. Validar tanto falha externa quanto recuperação. As probes internas e o monitor externo precisam de evidências próprias.
+
 Revisão realizada em 18/12/2026. As ADR-001, ADR-002 e ADR-003 da `main` definem AWS, Kong e New Relic. Esta RFC detalha a observabilidade dessas decisões e adota Aurora PostgreSQL Serverless v2 conforme a ADR-001.
 
 | Referência | Alinhamento e pendência |
