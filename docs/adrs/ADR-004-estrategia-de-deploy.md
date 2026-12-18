@@ -24,33 +24,55 @@ O projeto já tem pipelines no GitHub Actions:
 
 A API já é atualizada com rolling update no Kubernetes. Porém, o deploy depende de alguém clicar em
 **Run workflow**, existe um único ambiente (namespace `oficina`) e, se a versão nova falhar, a volta à anterior é
-manual.
+manual. Além disso, a `main` não é protegida: é possível enviar commits direto para ela, sem revisão.
 
 Precisamos de uma estratégia que:
 
-- tenha dois ambientes, homologação e produção;
-- publique em homologação automaticamente, a cada merge;
+- proteja as branches dos ambientes, sem commits diretos;
+- exija pull request para qualquer merge;
+- tenha dois ambientes, homologação e produção, cada um com a sua branch;
+- publique automaticamente nos dois ambientes, a cada merge;
 - atualize a API sem parar o sistema;
 - desfaça sozinha uma publicação que não fique saudável;
 - funcione em um cluster de até dois nós, compartilhado pelos dois ambientes.
 
 ## Decisão
 
-Manteremos o **rolling update** para atualizar a API no EKS e tornaremos o **deploy automático pelo GitHub
-Actions**, com **rollback automático** em caso de falha.
+Manteremos o **rolling update** para atualizar a API no EKS e adotaremos:
 
-### Ambientes
+- **branches `main` e `homolog` protegidas**, sem commits diretos;
+- **pull request obrigatória** para todo merge;
+- **deploy automático** das branches de homologação e produção pelo GitHub Actions;
+- **rollback automático** em caso de falha.
 
-| Ambiente | Namespace no EKS | Quando publica |
-| --- | --- | --- |
-| Homologação | `oficina-homologacao` | Automaticamente, após o merge de uma pull request na `main` |
-| Produção | `oficina-producao` | Após o deploy em homologação dar certo e um integrante aprovar |
+### Branches e ambientes
 
-A aprovação de produção usa um *environment* do GitHub (`producao`) com revisores obrigatórios. Depois dela, o
-deploy segue sozinho. A `main` será protegida: nenhuma alteração entra sem pull request revisada e CI aprovado.
+| Branch | Ambiente | Namespace no EKS | Deploy |
+| --- | --- | --- | --- |
+| `homolog` | Homologação | `oficina-homologacao` | Automático, após o merge de uma pull request na `homolog` |
+| `main` | Produção | `oficina-producao` | Automático, após o merge da pull request de `homolog` para `main` |
 
-A imagem é construída uma única vez, com o SHA do commit como tag, e promovida de homologação para produção.
-Assim, o que chega à produção é exatamente o que foi testado.
+O caminho de uma mudança é sempre o mesmo:
+
+1. A pessoa cria uma branch de trabalho (`feature/...`) a partir da `homolog`.
+2. Abre uma pull request para a `homolog`. Após a aprovação e o merge, a versão sobe para homologação.
+3. Depois de testar em homologação, abre uma pull request da `homolog` para a `main`. Após a aprovação e o
+   merge, a mesma versão sobe para produção.
+
+Não há etapa manual depois do merge: **a aprovação da pull request é a autorização para publicar**.
+
+### Regras das branches protegidas
+
+As regras valem para `main` e `homolog` e serão configuradas no GitHub (*branch protection* ou *ruleset*):
+
+| Regra | Efeito |
+| --- | --- |
+| **Sem commits diretos** | Nenhum integrante, nem administrador, envia alterações direto para a branch |
+| **Pull request obrigatória** | Toda alteração entra por pull request |
+| **Pelo menos uma aprovação** | Outro integrante precisa revisar e aprovar a pull request |
+| **CI obrigatório** | O merge só é liberado com build, testes e validações aprovados |
+| **Branch atualizada** | A pull request precisa estar atualizada com a branch de destino antes do merge |
+| **Sem *force push* nem exclusão** | O histórico das branches não pode ser reescrito nem apagado |
 
 ### Como funciona o rolling update
 
@@ -69,13 +91,13 @@ configuração atual do `deployment.yaml` será mantida:
 ```mermaid
 flowchart TD
     PR[Pull request] --> CI[Build, testes e validações]
-    CI --> M[Aprovação e merge na main]
-    M --> IMG[Imagens publicadas no ECR com o SHA do commit]
-    IMG --> H[Homologação: migrations e rolling update]
+    CI --> M[Aprovação e merge na homolog]
+    M --> H[Deploy automático em homologação]
     H --> HC{Versão nova saudável?}
-    HC -->|não| HR[Rollback automático: não segue para produção]
-    HC -->|sim| AP{Aprovação para produção}
-    AP --> P[Produção: migrations e rolling update]
+    HC -->|não| HR[Rollback automático]
+    HC -->|sim| T[Testes em homologação]
+    T --> PM[Pull request de homolog para main: aprovação e merge]
+    PM --> P[Deploy automático em produção]
     P --> PC{Versão nova saudável?}
     PC -->|não| PB[Rollback automático]
     PC -->|sim| OK[Deploy concluído]
@@ -83,10 +105,11 @@ flowchart TD
 
 Em cada ambiente, o deploy segue estes passos:
 
-1. O Flyway aplica as migrations. Se elas falharem, a API não é alterada.
-2. O Kubernetes faz o rolling update com a imagem nova.
-3. A pipeline espera o fim da troca e confere `/health` e `/ready`.
-4. Se a troca ou as verificações falharem, a pipeline executa `kubectl rollout undo`, que restaura a versão
+1. A pipeline publica as imagens no ECR com o SHA do commit como tag.
+2. O Flyway aplica as migrations. Se elas falharem, a API não é alterada.
+3. O Kubernetes faz o rolling update com a imagem nova.
+4. A pipeline espera o fim da troca e confere `/health` e `/ready`.
+5. Se a troca ou as verificações falharem, a pipeline executa `kubectl rollout undo`, que restaura a versão
    anterior, e marca o deploy como falho.
 
 Depois do deploy, o time acompanha erros e latência no New Relic (ADR-003).
@@ -108,13 +131,16 @@ posterior.
 - **Recreate:** é simples e não usa pods a mais, mas pararia as unidades a cada publicação.
 - **Manter o deploy por botão:** dá controle sobre o momento, mas depende de uma pessoa e não atende à
   necessidade de deploy automático.
+- **Só a `main`, com aprovação manual para produção:** evita manter duas branches, mas acrescenta uma etapa manual
+  depois do merge e não separa o código de homologação do de produção.
 
 ## Consequências
 
 ### Positivas
 
 - A oficina continua atendendo durante as atualizações.
-- Homologação sempre tem a versão mais recente da `main`, e os problemas podem ser encontrados antes da produção.
+- Nenhuma alteração chega a homologação ou produção sem pull request, revisão e CI aprovado.
+- Cada branch mostra exatamente o que está em cada ambiente, e os problemas podem ser encontrados em homologação.
 - Uma versão que não fica saudável é desfeita sem esperar por alguém do time.
 - Aproveitamos o rolling update, as verificações de saúde e a conferência do CI que o projeto já possui.
 
@@ -125,8 +151,9 @@ posterior.
 | **Nem toda falha é detectada:** `/health` e `/ready` não encontram erros de regra de negócio, e a versão nova chega a todos os usuários | Testar os fluxos em homologação antes de aprovar e acompanhar o New Relic depois do deploy |
 | **Duas versões no ar:** a antiga e a nova convivem durante a troca | Manter a API e o banco compatíveis entre versões seguidas |
 | **Migrations não são desfeitas:** um erro no banco exige correção | Testar em homologação e corrigir com uma nova migration |
+| **Duas branches para manter:** `homolog` e `main` podem divergir | Levar para a `main` só o que passou pela `homolog` e, em uma correção urgente, abrir a pull request também para a `homolog` |
 | **Cluster compartilhado:** cada deploy precisa de espaço para um pod a mais | Definir limites de CPU e memória por ambiente e publicar em um ambiente por vez |
-| **Sessão do AWS Academy:** com as credenciais vencidas, o deploy falha | Renovar os secrets antes do merge e da aprovação de produção |
+| **Sessão do AWS Academy:** com as credenciais vencidas, o deploy falha | Renovar os secrets antes do merge |
 
 Aceitamos essas limitações porque o rolling update mantém a oficina em funcionamento com poucos recursos e pouca
 complexidade, usando o que o projeto já tem.
