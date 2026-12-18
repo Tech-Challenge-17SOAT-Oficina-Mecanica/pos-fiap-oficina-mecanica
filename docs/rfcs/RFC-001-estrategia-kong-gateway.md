@@ -1,4 +1,4 @@
-# RFC-002 – Estratégia de implementação do Kong Gateway
+# RFC-001 – Estratégia de implementação do Kong Gateway
 
 **Data:** 08/12/2026
 
@@ -103,8 +103,8 @@ configuração dele fica guardada no Git. Cada repositório cuida de uma parte:
 | `app-lambda-oficina-auth` | A função de login por CPF |
 
 Para não virar um ponto único de falha, o Kong roda com pelo menos duas cópias e escala sozinho
-com o movimento, como a API. Homologação e produção ficam separadas no mesmo cluster
-([RFC-001](RFC-001-escolha-da-nuvem.md)). Se cada uma terá o próprio Kong ainda está em aberto.
+com o movimento, como a API. Homologação e produção ficam separadas no mesmo cluster, e se cada
+uma terá o próprio Kong ainda está em aberto.
 
 ### Quem acessa o quê
 
