@@ -8,7 +8,7 @@ Plano vinculado à [RFC de integração New Relic](integracao-new-relic.md). Tod
 |---|---|---|---|---|
 | OBS-01 | Aprovar os contratos entre Kong e Lambda | Principal e autenticação | Revisão das PRs #90 e #91 | Contrato documenta 400 para entrada inválida, 401 genérico para inexistente/inativo e validade proposta de uma hora. |
 | OBS-02 | Alinhar promoção entre ambientes | Equipe, PRs #91 e #93 | Revisão conjunta | Ciclos da API e Lambda aprovados e documentados. |
-| OBS-03 | Aprovar arquitetura de coleta | Principal e infraestrutura | RFC | Exportação direta ou Collector, integração AWS, encaminhador CloudWatch e rede da Lambda definidos. |
+| OBS-03 | Aprovar arquitetura de coleta | Principal e infraestrutura | RFC | Exportação direta ou Collector, integração CloudWatch para Aurora, extensão de envio direto para Lambda e sua saída HTTPS definidos. |
 | OBS-04 | Preparar conta e Secrets | Plataforma | OBS-03 | Conta, região, ambientes, acessos e credenciais de ingestão configurados. |
 | OBS-05 | Definir atributos e política de dados | Principal | RFC | Serviço, versão, ambiente e correlação padronizados. CPF mesmo mascarado, tokens, senhas e payloads excluídos. |
 
@@ -22,7 +22,7 @@ Plano vinculado à [RFC de integração New Relic](integracao-new-relic.md). Tod
 | OBS-09 | Configurar coleta Kubernetes | infra-oficina-k8s | OBS-04 | CPU, memória, estado, reinícios e eventos coletados com limites de recursos. |
 | OBS-10 | Encaminhar logs de workloads | infra-oficina-k8s | OBS-05 e OBS-09 | Fontes selecionadas, filtros e identificação de ambiente validados. |
 | OBS-11 | Instrumentar Kong e propagação | infra-oficina-k8s e principal | OBS-03 a OBS-06 | Versão compatível, logs correlacionados e contexto W3C propagado à API e ao evento Lambda. |
-| OBS-12 | Integrar observabilidade da Lambda | app-lambda-oficina-auth | OBS-01, OBS-03 a OBS-05 e OBS-11 | Logs via CloudWatch, métricas de execução e traces validados com saída de rede definida. Campo CPF ausente. |
+| OBS-12 | Integrar observabilidade da Lambda | app-lambda-oficina-auth | OBS-01, OBS-03 a OBS-05 e OBS-11 | Logs e traces enviados diretamente ao New Relic por extensão compatível, com saída HTTPS validada e cobertura de métricas de plataforma documentada. Campo CPF ausente. |
 | OBS-13 | Integrar métricas Aurora Serverless v2 | infra-oficina-db e plataforma | OBS-03 e OBS-04 | Cluster, instâncias, ACUs, utilização, conexões, armazenamento e latência disponíveis por ambiente, conforme suporte. |
 | OBS-14 | Configurar monitor externo | Plataforma e infra-oficina-k8s | OBS-04 e entrada HTTPS do Kong | Monitor GET /health com frequência, localização, timeout e alerta aprovados. Falha e recuperação demonstradas. |
 

@@ -60,12 +60,11 @@ A coleta será definida por componente. A proposta inicial combina instrumentaç
 flowchart LR
     API["API Go"] -->|OTLP| NR["New Relic"]
     KONG["Kong Gateway"] -->|OpenTelemetry| NR
-    LAMBDA["Lambda Go"] --> CWL["CloudWatch Logs"]
-    CWL -->|Encaminhamento gerenciado| NR
+    LAMBDA["Lambda Go"] --> EXT["Extensão New Relic"]
+    EXT -->|HTTPS| NR
     K8S["Nós, Pods e containers"] --> KI["Integração Kubernetes"]
     KI --> NR
     DB["Aurora PostgreSQL Serverless v2"] --> CW["CloudWatch"]
-    LAMBDA --> CW
     CW --> AWSI["Integração AWS"]
     AWSI --> NR
     NR --> DASH["Dashboards técnicos e de negócio"]
@@ -84,7 +83,7 @@ O login Kong → Lambda → Aurora e a consulta Kong → API → Aurora são req
 |---|---|---|
 | API Go | OpenTelemetry com exportação OTLP | Requisições, erros, duração, chamadas externas e operações de banco. |
 | Kong | Plugin OpenTelemetry compatível com a versão instalada | Spans do gateway e propagação de contexto. Métricas e logs terão configuração própria. |
-| Lambda Go (`provided.al2023`) | Logs JSON via CloudWatch Logs e integração AWS para métricas | Resultado e duração da autenticação, invocações, erros e throttling. Spans dependem de instrumentação e propagação explícitas. |
+| Lambda Go (`provided.al2023`) | Extensão New Relic compatível com o runtime, com envio direto HTTPS | Logs, resultado, duração e traces instrumentados. Validar separadamente a cobertura de métricas da plataforma, como throttling. |
 | Kubernetes | Integração Kubernetes do New Relic | CPU, memória, estado dos workloads, reinícios, eventos e logs selecionados. |
 | Aurora PostgreSQL Serverless v2 | Integração AWS com métricas do CloudWatch no namespace `AWS/RDS` | Capacidade em ACUs, utilização, CPU, conexões, armazenamento e latência, conforme disponibilidade por cluster e instância. |
 | Indicadores de negócio | Instrumentação explícita na aplicação | OS criadas, transições de status e falhas dos fluxos selecionados. |
@@ -99,7 +98,7 @@ A API deverá propagar o contexto W3C Trace Context nas chamadas suportadas entr
 
 O `X-Correlation-ID` proposto na PR #90 deverá ser propagado e registrado como `correlationId`, junto com `trace_id` e `span_id` quando disponíveis. A correlação de logs e o relacionamento entre spans precisam de validações separadas. Na invocação pelo plugin `aws-lambda`, validar o transporte de `traceparent` e `tracestate` no evento e sua extração pela função.
 
-A Lambda encaminhará logs pelo CloudWatch, conforme a PR #91. O encaminhador será executado por uma integração AWS com saída ao New Relic. A instrumentação de traces na função dependerá de uma rota de exportação aprovada para sua rede privada. Essa definição é requisito para prometer spans da Lambda no aceite.
+A Lambda enviará logs e traces diretamente ao New Relic por extensão compatível com Go e provided.al2023. A implementação deverá validar compatibilidade, filtragem, falhas de exportação, saída HTTPS da rede privada e seus custos. Esse caminho altera a proposta da PR #91 e exige alinhamento conjunto. CloudWatch permanece como fonte das métricas do Aurora. A cobertura de métricas da plataforma Lambda, como throttling, deverá ser validada separadamente. [Extensão New Relic](https://github.com/newrelic/newrelic-lambda-extension).
 
 Os spans deverão representar operações relevantes, como recebimento de requisição, execução de caso de uso, acesso ao banco e chamada externa. As rotas serão identificadas por seu padrão, como `/ordens-servico/{osId}`, evitando criar uma dimensão diferente para cada identificador.
 
@@ -300,7 +299,7 @@ Os componentes de coleta instalados no cluster e as integrações AWS poderão s
 | Decisão | Responsável sugerido |
 |---|---|
 | Conta, região e plano New Relic | Responsável pela plataforma. |
-| Encaminhamento dos logs CloudWatch e instrumentação de spans da Lambda Go | Responsável pela autenticação. |
+| Compatibilidade da extensão New Relic, saída HTTPS e cobertura de métricas da Lambda Go | Responsável pela autenticação. |
 | Versão do Kong e compatibilidade de sua instrumentação | Responsável pela arquitetura e Kubernetes. |
 | Exportação direta ou OpenTelemetry Collector | Responsáveis pela aplicação e plataforma. |
 | Metric Streams ou consulta periódica AWS | Responsável pela infraestrutura AWS. |
@@ -328,7 +327,7 @@ Revisão realizada em 18/12/2026. As ADR-001, ADR-002 e ADR-003 da `main` define
 | Referência | Alinhamento e pendência |
 |---|---|
 | PR #90 — Kong | Instalação no repositório de Kubernetes, configuração de rotas no repositório da API e envio por OpenTelemetry. Usar `correlationId` junto aos identificadores de trace. Confirmar versão e transporte do contexto na invocação da Lambda. |
-| PR #91 — Lambda | Go com `provided.al2023`, rede privada e logs via CloudWatch. Definir o encaminhador e a saída de rede para traces. O exemplo de CPF parcialmente mascarado precisa de alinhamento com a política de exclusão desta RFC. |
+| PR #91 — Lambda | Sua proposta de logs via CloudWatch diverge do envio direto desta RFC. Alinhar extensão, saída HTTPS e cobertura das métricas de plataforma. Remover o CPF parcialmente mascarado do exemplo. CloudWatch permanece na coleta do Aurora. |
 | PR #93 — Deploy | Propõe merge na `main` para homologação e promoção da mesma imagem para produção após aprovação. Identificar telemetria por ambiente e versão. A PR #91 propõe branches `homologacao` e `main` para funções separadas. A equipe precisa unificar ou documentar explicitamente esses ciclos antes da implementação. |
 | PR #85 — CI reutilizável | Build, testes e Terraform reutilizáveis são compatíveis com a proposta. PostgreSQL de teste não comprova compatibilidade operacional com Aurora Serverless v2. A Lambda terá de validar seu artefato e sua arquitetura na própria pipeline. |
 
