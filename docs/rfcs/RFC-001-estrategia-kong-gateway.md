@@ -18,7 +18,7 @@ Hoje a API fica exposta direto na internet, sem nenhum intermediário. Toda a se
 código da API, não há limite para o número de chamadas e não dá para seguir uma mesma
 requisição nos logs.
 
-A Fase 3 pede três coisas que esse cenário não atende:
+O sistema precisa de três coisas que esse cenário não atende:
 
 - um API Gateway como ponto de controle das chamadas;
 - login do cliente por CPF, feito por uma função serverless que devolve um token;
@@ -169,7 +169,7 @@ Como define a ADR-003, o Kong envia os dados ao New Relic por OpenTelemetry. Cad
 recebe um código de rastreio (`X-Correlation-ID`), que acompanha a chamada até a API e aparece nos
 logs. Com ele, dá para seguir o caminho completo de uma requisição.
 
-| O PDF pede | Como atendemos |
+| O que acompanhamos | Como atendemos |
 |---|---|
 | Tempo de resposta das APIs | Medido pelo Kong em cada rota |
 | Disponibilidade | Verificação periódica da rota de saúde pelo New Relic |
@@ -205,7 +205,7 @@ logs. Com ele, dá para seguir o caminho completo de uma requisição.
 - Uma porta de entrada única e protegida por HTTPS. A API e a Lambda deixam de ficar expostas.
 - Chamadas sem token válido são barradas antes de chegar à API.
 - Proteção contra excesso de chamadas e contra tentativas de adivinhar CPFs.
-- O monitoramento pedido no PDF, com cada requisição rastreável do início ao fim.
+- Monitoramento completo, com cada requisição rastreável do início ao fim.
 
 **Custos e esforço:**
 
@@ -220,7 +220,6 @@ logs. Com ele, dá para seguir o caminho completo de uma requisição.
 | Risco | Como lidamos |
 |---|---|
 | Sem domínio próprio, o certificado do HTTPS não é reconhecido pelos navegadores | Decidir a forma do certificado (ponto em aberto) |
-| O AWS Academy pode não permitir que o Kong chame a Lambda | Testar primeiro; há um plano B |
 | A API, o Kong e a Lambda usam o mesmo segredo nos tokens: se vazar em um, vale nos três | Guardar o segredo só em locais protegidos e, no futuro, trocar por um modelo de chave pública |
 | Se o Kong cair, ninguém acessa o sistema | Duas cópias, escala automática e alerta |
 
@@ -234,7 +233,7 @@ logs. Com ele, dá para seguir o caminho completo de uma requisição.
 | Alternativa | Por que foi descartada |
 |---|---|
 | Só no Kong | A API passaria a confiar em qualquer chamada vinda de dentro do cluster |
-| Só na API | O gateway não protegeria nada, e o controle pedido no PDF ficaria só no código |
+| Só na API | O gateway não protegeria nada, e todo o controle ficaria só no código |
 
 ## Pontos em aberto
 
@@ -242,8 +241,8 @@ logs. Com ele, dá para seguir o caminho completo de uma requisição.
    escolha também define como as métricas chegam ao New Relic.
 2. **Certificado do HTTPS:** como emitir o certificado sem um domínio próprio.
 3. **Kong por ambiente:** um para homologação e outro para produção, ou um só para os dois.
-4. **Plano B para a Lambda:** se o Academy bloquear a chamada direta, usar um endereço da própria
-   Lambda, protegido por uma senha que só o Kong conhece.
+4. **Plano B para a Lambda:** se o Kong não puder chamar a Lambda diretamente, usar um endereço da
+   própria Lambda, protegido por uma senha que só o Kong conhece.
 5. **Segredo dos tokens na Lambda:** nas configurações da função, criptografado, ou no Secrets
    Manager da AWS.
 6. **Validade do token do cliente:** 1 hora ou 24 horas.
@@ -271,7 +270,7 @@ nas RFCs próprias e aparecem aqui só como dependência.
 | KONG-03 | Instalar o Kong no cluster | infra-oficina-k8s | KONG-01 e ponto em aberto 3 | Kong instalado pelo pacote oficial, com a configuração no Git, pelo menos duas cópias e escala automática. |
 | KONG-04 | Ativar o HTTPS na entrada | infra-oficina-k8s | KONG-02 e KONG-03 | O load balancer da AWS entrega o tráfego ao Kong, que responde por HTTPS com o certificado escolhido. |
 | KONG-05 | Tirar o endereço público da API | pos-fiap-oficina-mecanica | KONG-04 | A API não responde mais direto pela internet, só pelo Kong. |
-| KONG-06 | Testar se o Kong consegue chamar a Lambda no AWS Academy | infra-oficina-k8s | KONG-03 | O Kong aciona uma função de teste, ou o plano B é adotado (ponto em aberto 4). É o mesmo teste previsto na RFC da Lambda. |
+| KONG-06 | Testar se o Kong consegue chamar a Lambda | infra-oficina-k8s | KONG-03 | O Kong aciona uma função de teste, ou o plano B é adotado (ponto em aberto 4). É o mesmo teste previsto na RFC da Lambda. |
 
 ### Ajustes na API e regras de acesso
 
