@@ -54,8 +54,7 @@ da Lambda e a preparação da API para o New Relic.
 
 ```mermaid
 flowchart LR
-    cliente["Cliente"] -->|HTTPS| nlb["Load balancer da AWS"]
-    nlb --> kong["Kong"]
+    cliente["Cliente"] -->|HTTPS| kong["Kong"]
     kong -->|"login por CPF"| lambda["Lambda"]
     kong -->|"demais chamadas"| api["API da oficina"]
     lambda --> db[("Banco de dados")]
@@ -64,8 +63,8 @@ flowchart LR
     api -.->|monitoramento| nr
 ```
 
-O load balancer da AWS continua recebendo o tráfego da internet, mas passa a entregar tudo ao
-Kong. A API deixa de ter endereço público: só o Kong fala com ela.
+O Kong passa a ser a única entrada: o cliente chama o Kong, e a API deixa de ter endereço
+público. Só o Kong fala com ela.
 
 Exemplo de um cliente que faz login por CPF e consulta a própria OS:
 
@@ -268,7 +267,7 @@ nas RFCs próprias e aparecem aqui só como dependência.
 |---|---|---|---|---|
 | KONG-02 | Gerar o certificado autoassinado | infra-oficina-k8s | — | Certificado gerado e guardado no cluster como segredo, fora do Git. |
 | KONG-03 | Instalar o Kong no cluster | infra-oficina-k8s | KONG-01 e ponto em aberto 2 | Kong instalado pelo pacote oficial, com a configuração no Git, pelo menos duas cópias e escala automática. |
-| KONG-04 | Ativar o HTTPS na entrada | infra-oficina-k8s | KONG-02 e KONG-03 | O load balancer da AWS entrega o tráfego ao Kong, que responde por HTTPS com o certificado autoassinado. |
+| KONG-04 | Ativar o HTTPS na entrada | infra-oficina-k8s | KONG-02 e KONG-03 | O Kong recebe as chamadas e responde por HTTPS com o certificado autoassinado. |
 | KONG-05 | Tirar o endereço público da API | pos-fiap-oficina-mecanica | KONG-04 | A API não responde mais direto pela internet, só pelo Kong. |
 | KONG-06 | Testar se o Kong consegue chamar a Lambda | infra-oficina-k8s | KONG-03 | O Kong aciona uma função de teste, ou o plano B é adotado (ponto em aberto 3). É o mesmo teste previsto na RFC da Lambda. |
 
