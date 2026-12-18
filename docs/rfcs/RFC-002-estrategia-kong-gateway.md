@@ -8,79 +8,66 @@
 
 ## Resumo
 
-Detalhar como o Kong Gateway vai funcionar no EKS como entrada única da API, por HTTPS: ele valida o
-JWT, protege as rotas sensíveis com o login por CPF feito na AWS Lambda, aplica CORS e limite de
-requisições e envia dados ao New Relic.
+Definir como o Kong vai funcionar como porta de entrada única da API na AWS. Ele confere os
+tokens, protege as rotas do cliente com o login por CPF, limita o excesso de chamadas e envia
+dados de monitoramento ao New Relic.
 
 ## Problema
 
-**Cenário atual**, na `main` de 08/12/2026:
+Hoje a API fica exposta direto na internet, sem nenhum intermediário. Toda a segurança está no
+código da API, não há limite para o número de chamadas e não dá para seguir uma mesma
+requisição nos logs.
 
-- A API é exposta direto por um NLB público, criado pelo patch `k8s/aws/service-publico.yaml`
-  (PR #83). Não existe gateway.
-- Quem autentica é a própria API: JWT HS256 assinado com `JWT_SECRET`. Há 3 rotas públicas
-  (`GET /health`, `GET /ready` e `POST /autenticacao/login`) e 55 protegidas por escopo
-  (`RequireScope` e `RequireAnyScope` em `cmd/oficina-mecanica/routes.go`).
-- Não há limite de requisições nem um ID que ligue os logs de uma mesma requisição.
+A Fase 3 pede três coisas que esse cenário não atende:
 
-**O que a Fase 3 exige:**
+- um API Gateway como ponto de controle das chamadas;
+- login do cliente por CPF, feito por uma função serverless que devolve um token;
+- monitoramento de tempo de resposta, disponibilidade e erros, com logs que permitam seguir cada
+  requisição.
 
-- um API Gateway para controle e roteamento;
-- rotas sensíveis protegidas por autenticação via CPF, com uma Function Serverless que valida o
-  CPF, consulta o cliente e devolve um JWT;
-- monitoramento de latência, healthchecks, uptime e erros, com logs em JSON e correlação entre
-  requisições.
+A escolha da AWS ([ADR-001](../adrs/ADR-001-aws-como-provedora-de-nuvem.md)), do Kong
+([ADR-002](../adrs/ADR-002-kong-como-api-gateway.md)) e do New Relic
+([ADR-003](../adrs/ADR-003-new-relic-para-observabilidade.md)) já está registrada. Esta RFC detalha
+o que a ADR-002 deixou para depois: quais tokens o Kong confere e como ele se organiza.
 
-**Decisões já registradas:** AWS como nuvem
-([ADR-001](../adrs/ADR-001-aws-como-provedora-de-nuvem.md)), Kong como API Gateway
-([ADR-002](../adrs/ADR-002-kong-como-api-gateway.md)) e New Relic com OpenTelemetry
-([ADR-003](../adrs/ADR-003-new-relic-para-observabilidade.md)). A ADR-002 deixou para depois quais
-tokens o Kong valida e quantos Kongs haverá por ambiente.
+Ao preparar o login por CPF, encontramos quatro pontos no código atual que precisam de ajuste:
 
-**Limitações encontradas no código** ao preparar o login por CPF:
-
-1. O token de cliente leva o escopo `os:ler`, que também abre a listagem completa
-   (`GET /ordens-servico`), a fila (`GET /fila-atendimento`) e as rotas de tempo de execução. A
-   listagem não filtra pelo cliente do token (`internal/presentation/ordemservico/listar.go`): um
-   cliente logado veria nome e documento das OS de todos os clientes.
-2. A consulta de OS e a de orçamento recusam token de cliente que não traga a OS
-   (`claims.OrdemServicoID != osID` em `internal/presentation/ordemservico/consultar.go` e
-   `internal/presentation/orcamento/handler.go`). O token do CPF identifica só o cliente.
-3. Os tokens não têm o claim `iss`, que o plugin JWT do Kong usa para encontrar a credencial de
-   quem emitiu o token.
-4. O CORS da API libera qualquer origem (`Access-Control-Allow-Origin: *` em
-   `internal/shared/http/cors.go`) e não permite o header `Idempotency-Key`, que a API exige nas
-   operações que movimentam saldo.
+1. **O cliente veria dados de outros clientes.** A permissão que o token de cliente recebe para
+   consultar a própria OS também libera a listagem de todas as OS, com nome e documento de todos
+   os clientes.
+2. **O token do CPF seria recusado na consulta.** Hoje a consulta espera um token ligado a uma OS
+   específica, e o login por CPF identifica o cliente, não uma OS.
+3. **O Kong recusaria os tokens da equipe.** Eles não dizem quem os emitiu (o campo `iss`), e o
+   Kong precisa dessa informação para conferi-los.
+4. **O navegador não consegue enviar um cabeçalho que a API exige.** A regra de CORS da API não
+   inclui o `Idempotency-Key`, usado nas operações que movimentam estoque.
 
 ## Proposta técnica
 
 ### Escopo
 
-**Entra:** implantação do Kong no EKS, HTTPS, rotas, validação do JWT, políticas de segurança,
-CORS, limite de requisições, tratamento de erros e integração com o New Relic.
+Esta RFC cobre a instalação do Kong, as rotas, a conferência dos tokens, as proteções e o
+monitoramento. Ficam para outros documentos os detalhes da integração com a Lambda, a construção
+da Lambda e a preparação da API para o New Relic.
 
-**Fica fora:**
-
-- Os detalhes da integração entre Kong e Lambda, que terão documento próprio (ADR-002).
-- Implementar a Lambda e instrumentar a API no New Relic. São cards próprios; esta RFC define
-  só o contrato deles com o Kong.
-- Kong Enterprise e Konnect.
-
-### Visão geral
+### Caminho de uma requisição
 
 ```mermaid
 flowchart LR
-    cliente["Cliente<br/>Bruno, Postman, navegador"] -->|HTTPS| nlb["NLB público"]
-    nlb --> kong["Kong Gateway<br/>namespace kong"]
-    kong -->|"POST /autenticacao/cpf"| lambda["AWS Lambda<br/>login por CPF"]
-    kong -->|"demais rotas"| api["oficina-api<br/>Service ClusterIP"]
+    cliente["Cliente"] -->|HTTPS| nlb["Load balancer da AWS"]
+    nlb --> kong["Kong"]
+    kong -->|"login por CPF"| lambda["Lambda"]
+    kong -->|"demais chamadas"| api["API da oficina"]
     lambda --> db[("Banco de dados")]
     api --> db
-    kong -.->|OpenTelemetry| nr["New Relic"]
-    api -.->|OpenTelemetry| nr
+    kong -.->|monitoramento| nr["New Relic"]
+    api -.->|monitoramento| nr
 ```
 
-Login por CPF seguido de uma chamada protegida:
+O load balancer da AWS continua recebendo o tráfego da internet, mas passa a entregar tudo ao
+Kong. A API deixa de ter endereço público: só o Kong fala com ela.
+
+Exemplo de um cliente que faz login por CPF e consulta a própria OS:
 
 ```mermaid
 sequenceDiagram
@@ -90,370 +77,177 @@ sequenceDiagram
     participant L as Lambda
     participant DB as Banco de dados
     participant A as API
-    C->>K: POST /autenticacao/cpf com o CPF
-    K->>K: confere o limite por IP
-    K->>L: aciona a função
-    L->>L: valida os dígitos do CPF
+    C->>K: faz login com o CPF
+    K->>L: repassa o pedido
     L->>DB: o cliente existe e está ativo?
-    DB-->>L: cliente
-    L-->>K: 200 com accessToken
-    K-->>C: 200 com accessToken e X-Correlation-ID
-    C->>K: GET /ordens-servico/{osId} com o token
-    K->>K: jwt confere assinatura, exp e iss
-    K->>K: acl confere o grupo clientes
-    K->>A: encaminha com X-Correlation-ID e traceparent
-    A->>A: confere o escopo e se a OS é do cliente
-    A-->>K: 200 com a OS
-    K-->>C: 200 com a OS
+    DB-->>L: sim
+    L-->>K: token do cliente
+    K-->>C: token do cliente
+    C->>K: consulta a OS com o token
+    K->>K: o token é válido e é de cliente?
+    K->>A: repassa a consulta
+    A->>A: a OS é deste cliente?
+    A-->>K: dados da OS
+    K-->>C: dados da OS
 ```
 
-### Como se encaixa na arquitetura atual
+### Onde o Kong roda
 
-O Kong entra no EKS pelo chart Helm oficial (`kong/ingress`), em modo DB-less: sem banco
-próprio, configurado por recursos do Kubernetes versionados no Git. Ele termina o TLS: o NLB
-repassa a porta 443 para o proxy do Kong, e o certificado fica num Secret.
+O Kong roda no mesmo cluster Kubernetes (EKS) da API, instalado pelo pacote oficial, e a
+configuração dele fica guardada no Git. Cada repositório cuida de uma parte:
 
-| Repositório | O que fica nele |
+| Repositório | Responsabilidade |
 |---|---|
-| `infra-oficina-k8s` | Instalação do Kong pelo Terraform, com o proxy no NLB público, o certificado TLS, o HPA e os Secrets do JWT e do New Relic |
-| `pos-fiap-oficina-mecanica` | Rotas, plugins e consumidores no overlay `k8s/aws`. A API perde o NLB e volta a `ClusterIP` |
-| `app-lambda-oficina-auth` | A função de login por CPF, acionada pelo Kong |
+| `infra-oficina-k8s` | Instalar o Kong, o certificado do HTTPS e a escala automática |
+| `pos-fiap-oficina-mecanica` | Definir as rotas e as regras de acesso da API |
+| `app-lambda-oficina-auth` | A função de login por CPF |
 
-O proxy do Kong precisa de:
+Para não virar um ponto único de falha, o Kong roda com pelo menos duas cópias e escala sozinho
+com o movimento, como a API. Homologação e produção ficam separadas no mesmo cluster
+([RFC-001](RFC-001-escolha-da-nuvem.md)). Se cada uma terá o próprio Kong ainda está em aberto.
 
-- no mínimo 2 réplicas, com HPA e limites de CPU e memória, porque divide os nós do cluster com
-  a API, e a Admin API fechada;
-- `externalTrafficPolicy: Local`, para o limite por IP enxergar o IP real do cliente.
+### Quem acessa o quê
 
-Homologação e produção ficam em namespaces separados no mesmo cluster
-([RFC-001](RFC-001-escolha-da-nuvem.md)). Se cada ambiente terá o próprio Kong ou se um Kong
-atende os dois continua em aberto.
+| Rotas | Exemplos | Quem acessa |
+|---|---|---|
+| Públicas | Verificação de saúde, login da equipe e login por CPF | Qualquer pessoa, com limite de tentativas |
+| Do cliente | Consultar a própria OS e o orçamento, aprovar ou recusar o orçamento | Cliente logado por CPF ou equipe |
+| Da equipe | Todas as demais | Só a equipe |
 
-### Rotas públicas e protegidas
+O login por CPF ganha uma rota nova, `POST /autenticacao/cpf`, que responde no mesmo formato do
+login atual.
 
-| Rota | Destino | Acesso | Plugins |
-|---|---|---|---|
-| `GET /health` e `GET /ready` | API | Pública | — |
-| `POST /autenticacao/login` | API | Pública | `rate-limiting` por IP |
-| `POST /autenticacao/cpf` (nova) | Lambda | Pública | `rate-limiting` por IP, mais rígido |
-| `GET /ordens-servico/{osId}`, `GET /ordens-servico/{osId}/orcamento`, `POST /orcamentos/{orcamentoId}/aprovar` e `POST /orcamentos/{orcamentoId}/recusar` | API | Protegida: token do cliente ou da equipe | `jwt`, `acl` (grupos `clientes` e `equipe`) e `rate-limiting` por IP |
-| Demais rotas | API | Protegida: só token da equipe | `jwt`, `acl` (grupo `equipe`) e `rate-limiting` por IP |
+### Como o token é conferido
 
-Todas as rotas recebem também os plugins globais de CORS e de observabilidade. A nova rota segue o
-padrão da API: sem prefixo de versão e com a mesma resposta do login atual (`accessToken`,
-`tokenType` e `expiresIn`).
+Existem dois tipos de token: o da equipe, gerado pela API no login com e-mail e senha, e o do
+cliente, gerado pela Lambda no login por CPF. A conferência acontece em duas etapas:
 
-### Validação do JWT
+1. **No Kong:** o token precisa ser verdadeiro e estar dentro da validade. O Kong também identifica
+   quem o emitiu e, com isso, sabe se ele é de cliente ou da equipe.
+2. **Na API:** a API continua conferindo o que cada pessoa pode fazer e se a OS é do cliente.
 
-O plugin `jwt` do Kong valida o token em todas as rotas protegidas, conferindo a assinatura e a
-expiração (`claims_to_verify: [exp]`). Ele identifica quem emitiu o token pelo claim `iss`:
+Para isso, os tokens passam a informar quem os emitiu (ponto 3 do problema), e a consulta passa a
+aceitar o token do cliente sem uma OS específica (ponto 2). O token do cliente vale por 1 hora e
+só permite consultar as próprias OS e decidir sobre os orçamentos.
 
-| Consumidor | Emissor | `iss` | Grupo da ACL |
-|---|---|---|---|
-| `equipe-oficina` | API (`POST /autenticacao/login`) | `oficina-api` | `equipe` |
-| `cliente-cpf` | Lambda (`POST /autenticacao/cpf`) | `oficina-auth-cpf` | `clientes` |
+### Proteções
 
-- **Assinatura:** HS256 com o `JWT_SECRET` que a API já usa, guardado em Secret do Kubernetes e
-  na Lambda.
-- **Token da Lambda:** `iss`, `sub` e `clienteId` com o id do cliente, `escopos` (`os:ler` e
-  `orcamentos:decidir`), `iat` e `exp`, com validade de 1 hora.
-- **Mudança na API (limitação 3):** os tokens da equipe passam a ter `iss`.
+- **HTTPS:** as chamadas chegam criptografadas ao Kong, protegendo o CPF e o token no caminho,
+  como define a ADR-002.
+- **Rotas do cliente travadas no Kong:** o token do cliente só passa nas rotas de cliente. Isso
+  resolve o ponto 1 do problema.
+- **CPF protegido (LGPD):** o login responde a mesma mensagem para CPF inválido, inexistente ou de
+  cliente inativo, para ninguém descobrir quais CPFs são clientes. CPF e token nunca aparecem nos
+  logs.
+- **CORS no Kong:** a regra que diz quais sites podem chamar a API pelo navegador passa da API
+  para o Kong, já com o cabeçalho que faltava (ponto 4).
+- **Limite de chamadas por endereço (IP):** quem passa do limite recebe um aviso para tentar mais
+  tarde. Os valores iniciais serão ajustados no teste de carga:
 
-O Kong barra o token inválido na entrada, e a API continua conferindo o escopo e se o recurso é
-do cliente.
-
-### Segurança, autenticação e autorização
-
-- **HTTPS:** o Kong recebe as chamadas por TLS, como define a ADR-002, protegendo o CPF e o token
-  no caminho.
-- **ACL no Kong (limitação 1):** o token do cliente só passa nas 4 rotas de cliente. O escopo
-  `os:ler` deixa de abrir a listagem, a fila e os tempos de execução.
-- **Ajuste na API (limitação 2):** a consulta só compara `ordemServicoId` quando o token traz esse
-  campo. O caso de uso continua conferindo se a OS é do cliente.
-- **Login por CPF e LGPD:** limite por IP mais rígido, o mesmo `401` para CPF inválido,
-  inexistente ou inativo, e nada de CPF, corpo da requisição ou `Authorization` nos logs.
-- **Exposição mínima:** só o Kong tem endereço público, e ele não anuncia a própria versão nas
-  respostas.
+| Rota | Limite inicial |
+|---|---|
+| Login por CPF | 5 por minuto |
+| Login da equipe | 10 por minuto |
+| Demais rotas | 300 por minuto |
 
 ### Integração com a Lambda
 
-Como define a ADR-002, o Kong aciona a Lambda pelo plugin `aws-lambda`, sem que a função tenha
-endereço público. O plugin precisa de credencial AWS, e no Academy só a role do nó (LabRole)
-serve. Essa permissão precisa ser testada antes do resto (critério 3). Os detalhes ficam no
-documento da integração entre Kong e Lambda.
+Como define a ADR-002, o Kong chama a Lambda diretamente pela AWS, sem que ela precise de endereço
+público. O primeiro passo é testar se o AWS Academy dá essa permissão ao Kong. Os detalhes ficam
+no documento próprio da integração.
 
-### CORS (limitação 4)
+### Erros
 
-Plugin `cors` global no Kong, com origens explícitas (como o Swagger UI) e os cabeçalhos
-`Authorization`, `Content-Type`, `If-Match`, `Idempotency-Key` e `X-Correlation-ID`. Na AWS o
-CORS sai da API, porque o cabeçalho duplicado faz o navegador recusar a resposta. No Compose
-local, sem Kong, a API continua respondendo CORS.
+- Os erros da API continuam no formato combinado pelo grupo (decisão D-03).
+- Os erros gerados pelo próprio Kong, como token inválido, acesso negado, excesso de chamadas ou
+  API fora do ar, terão uma mensagem simples. O formato exato está em aberto.
+- O Kong não repete pedidos que gravam dados, para não duplicar operações, e espera no máximo
+  alguns segundos pela resposta da API.
 
-### Rate limiting
+### Monitoramento com o New Relic
 
-Plugin `rate-limiting` contando por IP, com política `local`: cada réplica conta na própria
-memória, porque o modo DB-less não tem o banco que a política `cluster` usa. Limites iniciais, a
-calibrar no teste de carga (`docs/08-testes-desempenho.md`):
+Como define a ADR-003, o Kong envia os dados ao New Relic por OpenTelemetry. Cada requisição
+recebe um código de rastreio (`X-Correlation-ID`), que acompanha a chamada até a API e aparece nos
+logs. Com ele, dá para seguir o caminho completo de uma requisição.
 
-| Rota | Limite por IP |
+| O PDF pede | Como atendemos |
 |---|---|
-| `POST /autenticacao/cpf` | 5 por minuto |
-| `POST /autenticacao/login` | 10 por minuto |
-| Rotas protegidas | 300 por minuto |
-
-Estourado o limite, o Kong responde `429` com `Retry-After`. Com a política `local`, o limite
-efetivo pode chegar ao valor configurado vezes o número de réplicas.
-
-### Tratamento de erros
-
-Os erros da API, em Problem Details (D-03), passam sem alteração. Os do próprio Kong saem em JSON
-com o campo `message`: `401` (token), `403` (ACL), `429` (limite), `404` (rota inexistente) e
-`502`, `503` ou `504` (API indisponível).
-
-- **Formato:** o `error_template_json` do Kong aproxima esses erros do D-03, por exemplo
-  `{"title": "%s", "requestId": "%s"}`.
-- **Prazos e tentativas:** `retries: 0`, para não repetir escrita, e prazos de 10 s, no lugar do
-  padrão do Kong (60 s e 5 tentativas).
-
-### Observabilidade com o New Relic
-
-Como define a ADR-003, o Kong envia os dados ao New Relic por OpenTelemetry. Plugins globais, que
-valem para todas as rotas:
-
-- **`correlation-id`:** cria o `X-Correlation-ID`, que vai para a API e volta ao cliente.
-- **`opentelemetry`:** traces e logs de acesso enviados ao New Relic por OTLP
-  (`https://otlp.nr-data.net:4318`), com propagação W3C até a API. Os logs saem sem o header
-  `Authorization`, e a license key vem de um Secret, nunca do Git. Se a versão escolhida do Kong
-  também enviar métricas por OpenTelemetry, elas seguem pelo mesmo plugin; senão, o plugin
-  `prometheus` fica como alternativa para as métricas.
-
-Como isso atende o PDF:
-
-| O PDF pede | De onde vem |
-|---|---|
-| Latência das APIs | Latência por rota, enviada pelo Kong |
-| Healthchecks e uptime | Monitor sintético do New Relic chamando `GET /health` pelo endereço do Kong |
-| Erros e falhas nas integrações | Respostas 5xx por rota, incluindo a rota da Lambda |
-| Logs estruturados com correlação | `X-Correlation-ID` do Kong gravado nos logs da API |
-| Alertas | Taxa de 5xx, latência p95 e réplicas do Kong indisponíveis |
+| Tempo de resposta das APIs | Medido pelo Kong em cada rota |
+| Disponibilidade | Verificação periódica da rota de saúde pelo New Relic |
+| Erros nas integrações | Contagem de falhas por rota, incluindo o login por CPF |
+| Logs com correlação | Código de rastreio nos logs do Kong e da API |
+| Alertas | Muitas falhas, lentidão ou Kong fora do ar |
 
 ### Passos de implementação
 
 1. Aprovar esta RFC.
-2. `infra-oficina-k8s`: instalar o Kong, com o NLB, o certificado TLS, o HPA e os Secrets.
-3. `pos-fiap-oficina-mecanica`: `iss` nos tokens, ajuste da consulta, API em `ClusterIP`, e
-   rotas e plugins no `k8s/aws`.
-4. `app-lambda-oficina-auth`: login por CPF acionado pelo Kong.
-5. New Relic: plugins, dashboards e alertas. Depois, registrar as decisões finais em ADRs.
+2. Instalar o Kong no cluster, com HTTPS e escala automática.
+3. Ajustar a API (pontos 2, 3 e 4) e configurar as rotas e as regras de acesso.
+4. Ligar o login por CPF ao Kong.
+5. Configurar o envio de dados, os painéis e os alertas no New Relic.
+6. Registrar as decisões finais em ADRs.
 
-### Critérios de validação
+### Como vamos validar
 
-- [ ] 1. O proxy do Kong tem o endereço do NLB, a API está em `ClusterIP`, e `GET /health` pelo
-  Kong, por HTTPS, responde `200`.
-- [ ] 2. Sem token, com token expirado ou com assinatura errada: `401`. Com token válido: `200`.
-- [ ] 3. O Kong aciona a Lambda pela role do nó, e o login por CPF responde `200` com
-  `accessToken` para cliente ativo, e o mesmo `401` nos outros casos.
-- [ ] 4. Com o token do CPF: a própria OS responde `200`, a de outro cliente `403`, e a listagem
-  `403` pela ACL.
-- [ ] 5. A 6ª chamada em um minuto ao login por CPF, do mesmo IP, recebe `429`, e outro IP
-  continua passando.
-- [ ] 6. Os cabeçalhos CORS aparecem uma única vez, e só para origens permitidas.
-- [ ] 7. O `X-Correlation-ID` aparece em toda resposta e no log da API, e os traces, os logs e
-  as métricas do Kong chegam ao New Relic.
-- [ ] 8. O teste de carga passa pelo Kong, com o HPA do Kong e o da API escalando.
-
-### Exemplos de configuração
-
-Rascunhos para a implementação. Os campos precisam ser conferidos na versão do Kong escolhida, e
-nenhum segredo entra no Git: os valores entre `< >` vêm de Secrets criados pelo Terraform. O
-namespace `oficina` é ilustrativo: homologação e produção terão cada uma o seu.
-
-Plugin JWT, usado pelas rotas protegidas:
-
-```yaml
-apiVersion: configuration.konghq.com/v1
-kind: KongPlugin
-metadata:
-  name: jwt
-  namespace: oficina
-plugin: jwt
-config:
-  key_claim_name: iss
-  claims_to_verify:
-    - exp
-```
-
-Consumidor dos tokens da Lambda, com as credenciais de JWT e de ACL:
-
-```yaml
-apiVersion: configuration.konghq.com/v1
-kind: KongConsumer
-metadata:
-  name: cliente-cpf
-  namespace: oficina
-  annotations:
-    kubernetes.io/ingress.class: kong
-username: cliente-cpf
-credentials:
-  - cliente-cpf-jwt
-  - cliente-cpf-acl
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: cliente-cpf-jwt
-  namespace: oficina
-  labels:
-    konghq.com/credential: jwt
-stringData:
-  key: oficina-auth-cpf # igual ao iss dos tokens da Lambda
-  algorithm: HS256
-  secret: <JWT_SECRET>
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: cliente-cpf-acl
-  namespace: oficina
-  labels:
-    konghq.com/credential: acl
-stringData:
-  group: clientes
-```
-
-ACL das rotas do cliente, que aceita clientes e equipe:
-
-```yaml
-apiVersion: configuration.konghq.com/v1
-kind: KongPlugin
-metadata:
-  name: acl-cliente-e-equipe
-  namespace: oficina
-plugin: acl
-config:
-  allow:
-    - clientes
-    - equipe
-```
-
-Limite do login por CPF:
-
-```yaml
-apiVersion: configuration.konghq.com/v1
-kind: KongPlugin
-metadata:
-  name: limite-login-cpf
-  namespace: oficina
-plugin: rate-limiting
-config:
-  minute: 5
-  limit_by: ip
-  policy: local
-```
-
-Correlação, global para todas as rotas:
-
-```yaml
-apiVersion: configuration.konghq.com/v1
-kind: KongClusterPlugin
-metadata:
-  name: correlation-id
-  annotations:
-    kubernetes.io/ingress.class: kong
-  labels:
-    global: "true"
-plugin: correlation-id
-config:
-  header_name: X-Correlation-ID
-  generator: uuid
-  echo_downstream: true
-```
-
-Traces e logs para o New Relic, global:
-
-```yaml
-apiVersion: configuration.konghq.com/v1
-kind: KongClusterPlugin
-metadata:
-  name: opentelemetry
-  annotations:
-    kubernetes.io/ingress.class: kong
-  labels:
-    global: "true"
-plugin: opentelemetry
-config:
-  traces_endpoint: https://otlp.nr-data.net:4318/v1/traces
-  logs_endpoint: https://otlp.nr-data.net:4318/v1/logs
-  headers:
-    api-key: <NEW_RELIC_LICENSE_KEY>
-  propagation:
-    default_format: w3c
-```
+- [ ] A API só responde pelo Kong, e por HTTPS.
+- [ ] Um token falso, vencido ou ausente é recusado, e um token válido passa.
+- [ ] O login por CPF funciona para cliente ativo e dá a mesma resposta de erro nos outros casos.
+- [ ] Com o token do CPF, o cliente vê a própria OS, mas não a de outro cliente nem a listagem
+  geral.
+- [ ] A 6ª tentativa de login por CPF no mesmo minuto é bloqueada.
+- [ ] O navegador consegue chamar a API a partir dos sites permitidos.
+- [ ] Uma mesma requisição aparece no New Relic, do Kong até a API.
+- [ ] O teste de carga passa pelo Kong, e o Kong e a API escalam sozinhos.
 
 ## Impacto esperado
 
-**Benefícios:**
+**Ganhos:**
 
-- Uma única entrada pública, por HTTPS, com a API e a Lambda fora do alcance direto da internet.
-- Token conferido na borda: requisição sem token válido nem chega na API.
-- Proteção contra abuso e contra a enumeração de CPFs, pelo limite por IP.
-- Latência e erros por rota, e um ID de correlação de ponta a ponta, que atendem os requisitos de
-  monitoramento do PDF.
-- Configuração do gateway versionada no Git e revisada por PR.
+- Uma porta de entrada única e protegida por HTTPS. A API e a Lambda deixam de ficar expostas.
+- Chamadas sem token válido são barradas antes de chegar à API.
+- Proteção contra excesso de chamadas e contra tentativas de adivinhar CPFs.
+- O monitoramento pedido no PDF, com cada requisição rastreável do início ao fim.
 
-**Impactos operacionais:**
+**Custos e esforço:**
 
-- Mais um componente para operar no cluster: réplicas, HPA, certificado e atualização de versão
-  do Kong.
-- Mudanças na API: `iss` nos tokens, consulta aceitando token sem `ordemServicoId`, Service em
-  `ClusterIP` e CORS fora da API na AWS.
-- Um contrato novo com a Lambda: a rota e o formato do token.
-- O teste de carga passa a atravessar o Kong e sai de um IP só. No ambiente de teste, o limite
-  das rotas protegidas precisa ser maior; senão o teste mede o `429`, e não a API.
+- Mais um componente para o time manter: atualizações, certificado e configuração.
+- Três ajustes pequenos na API (pontos 2, 3 e 4).
+- O Kong divide a capacidade das máquinas do cluster com a API.
+- Os logs do Kong contam no limite gratuito do New Relic, de 100 GB por mês.
+- O teste de carga sai de um único endereço, então precisa de um limite de chamadas mais alto.
 
-**Custos:**
+**Riscos:**
 
-- O NLB público passa da API para o Kong. Continua sendo um NLB só.
-- As réplicas do Kong disputam CPU e memória com a API nos nós do cluster, que são até dois
-  ([RFC-001](RFC-001-escolha-da-nuvem.md)).
-- O plano gratuito do New Relic coleta até 100 GB por mês, e os logs do Kong consomem esse
-  limite.
-
-**Riscos e restrições:**
-
-| Risco | Mitigação |
+| Risco | Como lidamos |
 |---|---|
-| Sem domínio próprio, ainda não há como emitir um certificado reconhecido pelos navegadores | A forma do certificado está nos pontos em aberto |
-| As credenciais do Academy expiram a cada sessão | Não usar chave fixa no plugin `aws-lambda`; testar a role do nó primeiro |
-| O segredo HS256 fica em três componentes: se vazar num lugar, vale nos três | Só em Secret e variável criptografada; RS256 como evolução |
-| O limite `local` multiplica pelo número de réplicas | Documentado; `redis` se for preciso contar entre réplicas |
-| O Kong vira o único ponto de entrada: se cair, a API fica inacessível | 2 réplicas, HPA e alerta de réplicas indisponíveis |
+| Sem domínio próprio, o certificado do HTTPS não é reconhecido pelos navegadores | Decidir a forma do certificado (ponto em aberto) |
+| O AWS Academy pode não permitir que o Kong chame a Lambda | Testar primeiro; há um plano B |
+| A API, o Kong e a Lambda usam o mesmo segredo nos tokens: se vazar em um, vale nos três | Guardar o segredo só em locais protegidos e, no futuro, trocar por um modelo de chave pública |
+| Se o Kong cair, ninguém acessa o sistema | Duas cópias, escala automática e alerta |
 
 ## Alternativas consideradas
 
 **Gateway:** a escolha do Kong e a comparação com as alternativas estão na
 [ADR-002](../adrs/ADR-002-kong-como-api-gateway.md).
 
-**Onde validar o JWT:**
+**Onde conferir o token:**
 
 | Alternativa | Por que foi descartada |
 |---|---|
-| Só no Kong | A API passaria a confiar em qualquer chamada interna, e a autorização dela teria de mudar |
-| Só na API | O gateway não protegeria nada, e o controle que o PDF pede ficaria só na aplicação |
+| Só no Kong | A API passaria a confiar em qualquer chamada vinda de dentro do cluster |
+| Só na API | O gateway não protegeria nada, e o controle pedido no PDF ficaria só no código |
 
 ## Pontos em aberto
 
-1. **Versão e imagem do Kong:** imagem open source da linha 3.x ou `kong/kong-gateway` em modo
-   gratuito. Conferir qual o chart `kong/ingress` usa por padrão. A versão também define se as
-   métricas saem por OpenTelemetry.
-2. **Certificado TLS:** como emitir o certificado do Kong sem domínio próprio.
-3. **Kong por ambiente:** um Kong para homologação e outro para produção, ou um só para os dois.
-4. **Plano B para a Lambda:** se o plugin `aws-lambda` não conseguir usar a role do nó no
-   Academy, usar a Function URL da função com um header secreto que só o Kong envia.
-5. **Segredo do JWT na Lambda:** variável de ambiente criptografada ou Secrets Manager.
-6. **Validade do token do cliente:** 1 hora, como sugerido, ou 24 horas, como o `GerarCliente`
-   de hoje.
-7. **Formato dos erros do Kong:** modelo próprio com `error_template_json` ou o padrão do Kong,
-   documentado.
-8. **Origens permitidas no CORS.**
-9. **Valores finais dos limites,** depois do teste de carga.
+1. **Versão do Kong:** qual versão e edição usar, já que as mais novas podem exigir licença. A
+   escolha também define como as métricas chegam ao New Relic.
+2. **Certificado do HTTPS:** como emitir o certificado sem um domínio próprio.
+3. **Kong por ambiente:** um para homologação e outro para produção, ou um só para os dois.
+4. **Plano B para a Lambda:** se o Academy bloquear a chamada direta, usar um endereço da própria
+   Lambda, protegido por uma senha que só o Kong conhece.
+5. **Segredo dos tokens na Lambda:** nas configurações da função, criptografado, ou no Secrets
+   Manager da AWS.
+6. **Validade do token do cliente:** 1 hora ou 24 horas.
+7. **Formato dos erros do Kong:** aproximar do padrão do grupo (D-03) ou registrar a diferença.
+8. **Sites que podem chamar a API pelo navegador** (CORS).
+9. **Limites finais de chamadas,** depois do teste de carga.
