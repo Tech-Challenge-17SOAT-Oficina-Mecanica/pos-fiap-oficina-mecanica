@@ -407,3 +407,141 @@ tem custo por mensagem. O contrato e o token desta RFC foram desenhados para que
 | 6 | O token obtido só com CPF já pode aprovar e recusar orçamentos, ou só consultar até existir o OTP? | Liberar os dois, porque o desafio pede o fluxo completo, com o risco registrado. Rever ao adotar o OTP |
 | 7 | Clientes com CNPJ terão alguma forma de autenticação? | Não nesta entrega. Registrar como limitação |
 | 8 | A conta do AWS Academy permite reservar execuções simultâneas para a função? | Conferir na conta antes do primeiro deploy |
+
+## Tarefas de implementação
+
+Tarefas da implementação da AWS Lambda, no repositório `app-lambda-oficina-auth`.
+
+| # | Tarefa | Depende de |
+| --- | --- | --- |
+| 1 | Criar o repositório `app-lambda-oficina-auth` | — |
+| 2 | Validação e normalização do CPF | 1 |
+| 3 | Consulta do cliente no banco | 1 |
+| 4 | Geração do JWT | 1 |
+| 5 | Caso de uso "autenticar cliente" | 2, 3 e 4 |
+| 6 | Contrato HTTP e tratamento de erros | 5 |
+| 7 | Logs estruturados | 6 |
+| 8 | Infraestrutura da função com Terraform | 1 |
+| 9 | Pipeline de CI/CD com deploy automático | 8 |
+| 10 | Monitoramento da função no New Relic | 7 e 9 |
+| 11 | README e coleção Postman | 9 |
+
+### 1. Criar o repositório `app-lambda-oficina-auth`
+
+- [ ] Criar o repositório na organização e adicionar o usuário `soat-architecture`.
+- [ ] Criar a estrutura em camadas: domínio, aplicação, infraestrutura e apresentação.
+- [ ] Adicionar o teste de arquitetura que garante a direção das dependências entre as camadas.
+- [ ] Criar as branches `main` e `homologacao` e protegê-las: sem commit direto, merge só por pull
+  request com a CI aprovada.
+
+**Critério de aceite:** o repositório compila, o teste de arquitetura passa e as duas branches
+estão protegidas.
+
+### 2. Validação e normalização do CPF
+
+- [ ] Remover tudo que não for dígito.
+- [ ] Exigir exatamente 11 dígitos e recusar CNPJ.
+- [ ] Recusar sequências repetidas, como `00000000000`.
+- [ ] Conferir os dois dígitos verificadores.
+- [ ] Testes: CPF com e sem máscara, repetido, dígito errado, 10 e 12 dígitos, CNPJ e letras no meio.
+
+**Critério de aceite:** todos os casos de teste passam.
+
+### 3. Consulta do cliente no banco
+
+- [ ] Buscar o id do cliente pelo documento, só se for CPF e o cliente estiver ativo.
+- [ ] Usar o usuário só de leitura, com conexão criptografada e poucas conexões por execução.
+- [ ] Devolver "não encontrado" para cliente inexistente, inativo ou CNPJ, e "banco indisponível"
+  quando a conexão falhar.
+- [ ] Teste de integração com banco de teste: cliente ativo, inativo, inexistente e cadastrado com
+  CNPJ.
+
+**Critério de aceite:** a consulta devolve o id só para cliente ativo com CPF, e o teste de
+integração passa.
+
+### 4. Geração do JWT
+
+- [ ] Assinar com HS256 e a chave `JWT_SECRET`.
+- [ ] Preencher emissor `oficina-auth-cpf`, id do cliente (`sub` e `clienteId`), permissões
+  `os:ler` e `orcamentos:decidir`, emissão e expiração em 1 hora.
+- [ ] Não incluir id de OS nem dados pessoais.
+- [ ] Testes com relógio fixo: conteúdo, validade de 1 hora, algoritmo e recusa de token adulterado.
+
+**Critério de aceite:** os testes passam, e o token tem só as informações da seção 6.
+
+### 5. Caso de uso "autenticar cliente"
+
+- [ ] Criar os contratos para buscar o cliente e para gerar o token.
+- [ ] Juntar validação do CPF, consulta e geração do token.
+- [ ] Devolver erros de negócio: CPF inválido, não autorizado e banco indisponível.
+- [ ] Testes com dublês: cliente ativo, inativo e inexistente, e falha do banco.
+
+**Critério de aceite:** os testes do caso de uso passam sem banco e sem AWS.
+
+### 6. Contrato HTTP e tratamento de erros
+
+- [ ] Ler `{ "cpf": "..." }` do corpo da requisição.
+- [ ] Responder `200` com `accessToken`, `tokenType` e `expiresIn`, sem dados pessoais.
+- [ ] Responder `400` para corpo inválido, CPF ausente ou inválido.
+- [ ] Responder `401` para não cadastrado, CNPJ ou inativo, sempre com a mesma mensagem.
+- [ ] Responder `503` para banco indisponível e `500` para falha inesperada, sem detalhes internos.
+- [ ] Usar o formato de erro Problem Details.
+- [ ] Testes para cada status da tabela de erros da seção 2.
+
+**Critério de aceite:** cada linha da tabela de erros tem um teste que passa.
+
+### 7. Logs estruturados
+
+- [ ] Um registro em JSON por chamada, com `correlationId`, resultado, CPF mascarado e duração.
+- [ ] Resultados: `sucesso`, `cpf_invalido`, `nao_autorizado`, `erro_banco` ou `erro_interno`.
+- [ ] CPF só com os dois últimos dígitos.
+- [ ] Nunca registrar o token, a chave do JWT nem a senha do banco.
+- [ ] Teste que confere a máscara e a ausência de segredos no log.
+
+**Critério de aceite:** os logs aparecem no CloudWatch no formato definido, sem dados sensíveis.
+
+### 8. Infraestrutura da função com Terraform
+
+- [ ] Criar as funções `oficina-auth-cpf-homologacao` e `oficina-auth-cpf-producao`.
+- [ ] Usar a role disponível no AWS Academy (LabRole).
+- [ ] Colocar a função na rede privada, sem conexões de entrada e com acesso só ao banco.
+- [ ] Passar a chave do JWT e a senha do banco como variáveis de ambiente criptografadas, vindas dos
+  Secrets do GitHub.
+- [ ] Reservar o limite de execuções simultâneas, conferindo se a conta do Academy permite.
+- [ ] Criar o grupo de logs no CloudWatch, com retenção definida.
+- [ ] Publicar versões e criar o alias `live`.
+
+**Critério de aceite:** o Terraform cria as duas funções, e cada uma alcança o banco do seu
+ambiente.
+
+### 9. Pipeline de CI/CD com deploy automático
+
+- [ ] CI em pull request para `homologacao` ou `main`: testes, cobertura mínima de 80%, build e
+  validação do Terraform.
+- [ ] Deploy automático da função de homologação a cada merge na `homologacao`.
+- [ ] Deploy automático da função de produção a cada merge na `main`.
+- [ ] Usar os Secrets de cada ambiente e conferir a conta AWS antes de mudar qualquer recurso.
+- [ ] Teste pós-deploy: acionar a função com o CPF de um cliente de teste e esperar `200` com token.
+- [ ] Se o teste pós-deploy falhar, voltar o alias `live` para a versão anterior.
+
+**Critério de aceite:** um merge na `homologacao` publica a função sem passo manual, e um teste
+pós-deploy com falha desfaz o deploy.
+
+### 10. Monitoramento da função no New Relic
+
+- [ ] Encaminhar os logs da função do CloudWatch para o New Relic.
+- [ ] Painel do login por CPF: erros, tempo de resposta e logins com sucesso e negados por minuto.
+- [ ] Alerta para qualquer `erro_banco` ou `erro_interno` em 5 minutos.
+- [ ] Alerta para pico de `nao_autorizado`.
+
+**Critério de aceite:** uma chamada à função aparece no painel, e um erro forçado dispara o alerta.
+
+### 11. README e coleção Postman
+
+- [ ] README com propósito, tecnologias, passos de execução e deploy e diagrama da função.
+- [ ] Explicar no README que não há Dockerfile, porque a função é publicada como `.zip`.
+- [ ] Coleção Postman de `POST /autenticacao/cpf`: sucesso, CPF inválido e não autorizado.
+- [ ] Link da coleção no README.
+
+**Critério de aceite:** outra pessoa do grupo consegue rodar os testes, fazer o deploy e chamar a
+função seguindo só o README.
