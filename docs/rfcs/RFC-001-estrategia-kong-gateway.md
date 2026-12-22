@@ -136,9 +136,9 @@ só permite consultar as próprias OS e decidir sobre os orçamentos.
   própria equipe (autoassinado).
 - **Rotas do cliente travadas no Kong:** o token do cliente só passa nas rotas de cliente. Isso
   resolve o ponto 1 do problema.
-- **CPF protegido (LGPD):** o login responde a mesma mensagem para CPF inválido, inexistente ou de
-  cliente inativo, para ninguém descobrir quais CPFs são clientes. CPF e token nunca aparecem nos
-  logs.
+- **CPF protegido (LGPD):** um CPF com formato inválido recebe um erro de dado inválido (`400`). CPF
+  não cadastrado, de cliente inativo ou cadastrado como CNPJ recebe sempre a mesma resposta
+  (`401`), para ninguém descobrir quais CPFs são clientes. CPF e token nunca aparecem nos logs.
 - **CORS no Kong:** a regra que diz quais sites podem chamar a API pelo navegador passa da API
   para o Kong, já com o cabeçalho que faltava (ponto 4).
 - **Limite de chamadas por endereço (IP):** quem passa do limite recebe um aviso para tentar mais
@@ -190,7 +190,8 @@ logs. Com ele, dá para seguir o caminho completo de uma requisição.
 
 - [ ] A API só responde pelo Kong, e por HTTPS.
 - [ ] Um token falso, vencido ou ausente é recusado, e um token válido passa.
-- [ ] O login por CPF funciona para cliente ativo e dá a mesma resposta de erro nos outros casos.
+- [ ] O login por CPF funciona para cliente ativo, recusa CPF inválido e dá a mesma resposta para
+  CPF não cadastrado, de cliente inativo ou cadastrado como CNPJ.
 - [ ] Com o token do CPF, o cliente vê a própria OS, mas não a de outro cliente nem a listagem
   geral.
 - [ ] A 6ª tentativa de login por CPF no mesmo minuto é bloqueada.
@@ -241,13 +242,10 @@ logs. Com ele, dá para seguir o caminho completo de uma requisição.
    escolha também define como as métricas chegam ao New Relic.
 2. **Kong por ambiente:** um para homologação e outro para produção, ou um só para os dois.
 3. **Plano B para a Lambda:** se o Kong não puder chamar a Lambda diretamente, usar um endereço da
-   própria Lambda, protegido por uma senha que só o Kong conhece.
-4. **Segredo dos tokens na Lambda:** nas configurações da função, criptografado, ou no Secrets
-   Manager da AWS.
-5. **Validade do token do cliente:** 1 hora ou 24 horas.
-6. **Formato dos erros do Kong:** aproximar do padrão do grupo (D-03) ou registrar a diferença.
-7. **Sites que podem chamar a API pelo navegador** (CORS).
-8. **Limites finais de chamadas,** depois do teste de carga.
+   própria Lambda, protegido por uma chave que só o Kong conhece.
+4. **Formato dos erros do Kong:** aproximar do padrão do grupo (D-03) ou registrar a diferença.
+5. **Sites que podem chamar a API pelo navegador** (CORS).
+6. **Limites finais de chamadas,** depois do teste de carga.
 
 ## Tarefas de implementação
 
@@ -280,16 +278,16 @@ nas RFCs próprias e aparecem aqui só como dependência.
 | KONG-09 | Cadastrar as rotas da API no Kong | pos-fiap-oficina-mecanica | KONG-03 | Rotas públicas, do cliente e da equipe configuradas como na tabela "Quem acessa o quê". |
 | KONG-10 | Conferir os tokens no Kong | pos-fiap-oficina-mecanica | KONG-07 e KONG-09 | Token falso, vencido ou ausente é recusado, e o token da equipe passa nas rotas fechadas. |
 | KONG-11 | Limitar o token do cliente às rotas de cliente | pos-fiap-oficina-mecanica | KONG-10 | O token do CPF recebe acesso negado na listagem geral de OS e nas rotas da equipe (ponto 1). |
-| KONG-12 | Passar o CORS da API para o Kong | pos-fiap-oficina-mecanica | KONG-09 e ponto em aberto 7 | O navegador chama a API a partir dos sites permitidos, inclusive com o `Idempotency-Key`, e a regra sai da API (ponto 4). |
+| KONG-12 | Passar o CORS da API para o Kong | pos-fiap-oficina-mecanica | KONG-09 e ponto em aberto 5 | O navegador chama a API a partir dos sites permitidos, inclusive com o `Idempotency-Key`, e a regra sai da API (ponto 4). |
 | KONG-13 | Configurar os limites de chamadas | pos-fiap-oficina-mecanica | KONG-09 | Limites por IP iguais aos da tabela de proteções, e a 6ª tentativa de login por CPF no mesmo minuto é bloqueada. |
-| KONG-14 | Configurar os erros do Kong | pos-fiap-oficina-mecanica | KONG-09 e ponto em aberto 6 | Erros do Kong com mensagem simples. O Kong não repete pedidos que gravam dados e respeita o tempo máximo de espera pela API. |
+| KONG-14 | Configurar os erros do Kong | pos-fiap-oficina-mecanica | KONG-09 e ponto em aberto 4 | Erros do Kong com mensagem simples. O Kong não repete pedidos que gravam dados e respeita o tempo máximo de espera pela API. |
 
 ### Login por CPF
 
 | ID | Tarefa | Repositório ou responsável | Dependência | Critério de conclusão |
 |---|---|---|---|---|
 | KONG-15 | Ligar a rota de login por CPF à Lambda | pos-fiap-oficina-mecanica | KONG-06, KONG-09 e a Lambda publicada (RFC da Lambda) | `POST /autenticacao/cpf` responde pelo Kong no mesmo formato do login atual, e o CPF não aparece nos logs. |
-| KONG-16 | Aceitar no Kong o token gerado pela Lambda | pos-fiap-oficina-mecanica | KONG-10, KONG-15 e ponto em aberto 4 | O token do CPF passa nas rotas de cliente, e o segredo fica guardado só em local protegido. |
+| KONG-16 | Aceitar no Kong o token gerado pela Lambda | pos-fiap-oficina-mecanica | KONG-10 e KONG-15 | O token do CPF passa nas rotas de cliente, e o segredo fica guardado só em local protegido. |
 
 ### Monitoramento
 
@@ -305,6 +303,6 @@ OBS-18 da RFC do New Relic.
 
 | ID | Tarefa | Repositório ou responsável | Dependência | Critério de conclusão |
 |---|---|---|---|---|
-| KONG-19 | Rodar o teste de carga pelo Kong | pos-fiap-oficina-mecanica | KONG-13 e KONG-17 | O teste passa pelo Kong, o Kong e a API escalam sozinhos, e os limites finais ficam definidos (ponto em aberto 8). |
+| KONG-19 | Rodar o teste de carga pelo Kong | pos-fiap-oficina-mecanica | KONG-13 e KONG-17 | O teste passa pelo Kong, o Kong e a API escalam sozinhos, e os limites finais ficam definidos (ponto em aberto 6). |
 | KONG-20 | Conferir a lista de validação | Equipe | KONG-04 a KONG-19 | Todos os itens de "Como vamos validar" marcados, com evidências. |
 | KONG-21 | Registrar as decisões finais | Equipe | KONG-20 | Pontos em aberto respondidos e registrados em ADRs, e o README explica como acessar a API pelo Kong. |
