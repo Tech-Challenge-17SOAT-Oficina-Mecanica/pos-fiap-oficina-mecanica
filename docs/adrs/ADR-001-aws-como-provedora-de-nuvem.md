@@ -28,7 +28,7 @@ Escolhemos a AWS por três motivos:
 
 1. **Atende a toda a arquitetura.** Cluster, banco e autenticação ficam na mesma nuvem e se comunicam por
    rede privada.
-2. **Reduz o trabalho de operação.** EKS, Aurora e Lambda são gerenciados, o que é importante para um time
+2. **Reduz o trabalho de operação.** EKS, RDS e Lambda são gerenciados, o que é importante para um time
    de cinco pessoas.
 3. **Tem custo viável pelo AWS Academy.** A FIAP oferece aos alunos acesso ao AWS Academy, com créditos
    para usar a AWS sem custo para o grupo.
@@ -39,7 +39,7 @@ O AWS Academy é o programa da AWS para instituições de ensino. Pela parceria 
 
 - **Créditos sem custo:** o projeto roda na AWS sem cartão de crédito e sem investimento do grupo.
 - **Sem cobrança inesperada:** quando os créditos acabam, os recursos param, em vez de gerar fatura.
-- **Os mesmos serviços de uma conta real:** EKS, Aurora, Lambda e os demais serviços desta decisão estão
+- **Os mesmos serviços de uma conta real:** EKS, RDS, Lambda e os demais serviços desta decisão estão
   disponíveis, então o que aprendemos e configuramos vale fora do curso.
 - **Uma conta para o grupo:** os cinco integrantes trabalham sobre a mesma infraestrutura, sem dividir
   despesas.
@@ -52,7 +52,7 @@ infraestrutura ou dependeria de testes gratuitos com prazo.
 | Serviço | Para que usaremos | Benefício para a oficina |
 | --- | --- | --- |
 | **Amazon EKS** | Executar a API e o Kong, com nós EC2 e imagens no ECR | Se um contêiner falha, outro o substitui; nos picos, o número de cópias da API aumenta |
-| **Aurora Serverless v2** | Guardar clientes, OS, orçamentos e estoque | A capacidade do banco acompanha o movimento, e os dados são replicados em três zonas |
+| **Amazon RDS (PostgreSQL 16)** | Guardar clientes, OS, orçamentos e estoque | Continuamos com o banco que o projeto já usa, com backup automático e criptografia, sem administrar o servidor |
 | **AWS Lambda** | Autenticar o cliente por CPF e gerar o JWT | Escala sozinha e só gera custo quando é usada |
 | **Network Load Balancer** | Receber o tráfego e encaminhá-lo ao Kong | As unidades usam uma única entrada |
 | **Amazon VPC** | Isolar a rede | O banco não fica exposto à internet |
@@ -68,7 +68,7 @@ flowchart LR
             subgraph EKS["Amazon EKS"]
                 K[Kong] --> API[API da oficina]
             end
-            API --> DB[(Aurora Serverless v2)]
+            API --> DB[(Amazon RDS<br/>PostgreSQL 16)]
             L[Lambda de autenticação] --> DB
         end
         K -->|login por CPF| L
@@ -93,9 +93,9 @@ A migração para a nuvem traz estes ganhos em relação à execução local:
 | --- | --- |
 | **Expansão** | Uma nova unidade só precisa de internet para usar o sistema, sem instalar um servidor |
 | **Disponibilidade** | O Kubernetes substitui um contêiner com falha e mantém mais de uma cópia da API |
-| **Horários de pico** | A API e o banco ganham capacidade quando aumenta o volume de ordens de serviço |
+| **Horários de pico** | A API ganha cópias quando aumenta o volume de ordens de serviço |
 | **Segurança** | O banco fica em rede privada, e as requisições passam pelo Kong antes de chegar à API |
-| **Proteção dos dados** | O histórico de clientes e veículos tem backup automático e cópias em três zonas |
+| **Proteção dos dados** | O histórico de clientes e veículos tem backup automático e fica criptografado |
 | **Evolução** | Cada versão é testada em homologação e publicada por pipeline |
 
 ### Negativas
@@ -104,6 +104,8 @@ A migração para a nuvem traz estes ganhos em relação à execução local:
   os gastos.
 - **Limites do AWS Academy:** as credenciais são temporárias, e as permissões, restritas. O deploy depende de
   credenciais renovadas, e cada serviço novo precisa ser testado na conta.
+- **Banco com capacidade fixa e em uma única zona:** o RDS não cresce sozinho nos picos, e uma falha na zona deixa
+  o sistema sem banco até a recuperação. Se for preciso, aumentamos a instância ou ativamos o Multi-AZ.
 - **Dados fora do Brasil:** `us-east-1` fica nos Estados Unidos, o que aumenta a latência. Em uma operação real,
   São Paulo (`sa-east-1`) seria a região indicada, para manter os dados dos clientes no Brasil.
 - **Dependência da internet:** uma unidade sem conexão fica sem acesso ao sistema.
@@ -113,7 +115,7 @@ A migração para a nuvem traz estes ganhos em relação à execução local:
 | Componente | Risco | Como reduzimos |
 | --- | --- | --- |
 | **API e Kong no EKS** | Baixo | Usamos contêineres e Kubernetes, que funcionam em outras nuvens |
-| **Aurora** | Médio | Mantemos a compatibilidade com PostgreSQL e evitamos recursos exclusivos do Aurora |
+| **Amazon RDS** | Baixo | Usamos o PostgreSQL 16 padrão, que pode ser migrado para outra nuvem ou servidor |
 | **Lambda** | Médio | Separamos a validação do CPF do código específico da AWS |
 | **Terraform, IAM e rede** | Alto | Mantemos tudo versionado e documentado, mas uma troca exigiria reescrita |
 
