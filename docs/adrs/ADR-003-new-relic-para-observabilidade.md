@@ -42,7 +42,7 @@ flowchart LR
         K[Kong Gateway]
         API[API no Kubernetes]
         L[AWS Lambda]
-        DB[(Aurora)]
+        DB[(Amazon RDS<br/>PostgreSQL 16)]
     end
     subgraph NR["New Relic"]
         D[Logs, métricas e traces] --> P[Dashboards]
@@ -62,7 +62,7 @@ flowchart LR
 | **API** | Latência, logs em JSON, traces e indicadores da OS | Qual operação falhou ou está lenta? |
 | **Kubernetes** | CPU, memória e saúde dos pods | O cluster suporta o movimento atual? |
 | **Lambda** | Erros, duração e timeouts | Os clientes estão conseguindo entrar com o CPF? |
-| **Aurora** | Conexões, capacidade e desempenho | O banco é o gargalo? |
+| **Amazon RDS (PostgreSQL 16)** | Conexões, CPU, armazenamento e desempenho | O banco é o gargalo? |
 
 Cada requisição terá um identificador, presente nos logs e nos traces. Assim, será possível seguir seu caminho
 entre os componentes. Para proteger os clientes, **CPF, senhas e tokens não serão registrados**.
@@ -109,7 +109,7 @@ entre os componentes. Para proteger os clientes, **CPF, senhas e tokens não ser
 | **Mudanças no código:** a API precisa gerar logs em JSON, traces e indicadores da OS | Começar pelos fluxos de OS e de login |
 | **Dependência da internet:** os dados são enviados para fora da AWS | Garantir a saída de rede do EKS e da Lambda |
 | **Consumo do cluster:** a coleta usa parte dos nós | Definir limites de CPU e memória |
-| **Permissões do AWS Academy:** podem limitar a coleta de dados do Aurora | Testar a integração e, se preciso, medir o banco pela API |
+| **Permissões do AWS Academy:** podem limitar a coleta de dados do RDS | Testar a integração e, se preciso, medir o banco pela API |
 
 Aceitamos essas limitações porque o New Relic oferece a visibilidade necessária sem custo inicial e sem
 acrescentar uma plataforma inteira para o time manter.
