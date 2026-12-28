@@ -1,4 +1,5 @@
-name: 02 · 🏗️ Prepare AWS infrastructure
+# Em substituicao por infra-oficina-k8s e infra-oficina-db. Nao usar para um ambiente novo.
+name: 02 · 🏗️ Prepare AWS infrastructure (antigo)
 
 on:
   workflow_dispatch:

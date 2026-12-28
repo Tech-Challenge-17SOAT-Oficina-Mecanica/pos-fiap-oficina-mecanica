@@ -1,0 +1,59 @@
+# Modelo usado por deploy-eks.sh, que troca ETAPA pelo nome do script e informa o namespace.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: oficina-banco-ETAPA
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: oficina-banco
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: psql
+          image: postgres:16-alpine
+          command: [sh, /scripts/ETAPA.sh]
+          envFrom:
+            - configMapRef:
+                name: oficina-api-config
+            - secretRef:
+                name: oficina-api-secret
+            - secretRef:
+                name: oficina-usuario-inicial
+                optional: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: temporarios
+              mountPath: /tmp
+      volumes:
+        - name: scripts
+          configMap:
+            name: oficina-banco-scripts
+        - name: temporarios
+          emptyDir: {}

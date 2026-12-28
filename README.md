@@ -198,8 +198,11 @@ k8s/
 │   └── kustomization.yaml      # API e ConfigMap do ambiente local
 ├── aws/
 │   ├── migrations/             # Job Flyway com TLS e certificado do RDS
-│   ├── verificar-rds.yaml      # Diagnóstico opcional da conexão ao banco
-│   └── kustomization.yaml      # API, Service e HPA com imagem substituída pelo deploy
+│   ├── banco/                  # Job que cria o banco e inclui os dados iniciais
+│   ├── comum/                  # API, Service e HPA com imagem substituída pelo deploy
+│   ├── homologacao/            # Ambiente interno, com escala menor
+│   ├── producao/               # Ambiente com endereço público
+│   └── verificar-rds.yaml      # Diagnóstico opcional da conexão ao banco
 ├── tests/
 │   └── carga-k6.yaml           # Teste de carga opcional para observar o HPA
 └── README.md                   # Instruções dos manifestos por ambiente
@@ -208,15 +211,14 @@ k8s/
 | Recurso Kubernetes | Papel no projeto |
 | --- | --- |
 | **Deployment** | Mantém os pods da API executando e controla a atualização da versão, com verificações de saúde e limites de CPU/memória. |
-| **Service** | Encaminha chamadas aos pods da API por um endereço interno estável. Nosso Service é `ClusterIP`; não cria uma URL pública. |
+| **Service** | Encaminha chamadas aos pods da API por um endereço interno estável. É `ClusterIP`, sem URL pública, exceto em produção, que usa um load balancer. |
 | **HPA** | Usa métricas de CPU e memória para ajustar a quantidade de pods da API, com suporte do Metrics Server. |
-| **ConfigMap e Secret** | Fornecem configurações e credenciais aos containers. A base traz configurações comuns; os Secrets reais são criados pelo Terraform. Na AWS, `infra/aws/platform` também cria o ConfigMap com o endereço do RDS. |
+| **ConfigMap e Secret** | Fornecem configurações e credenciais aos containers. A base traz configurações comuns; no ambiente local, o Secret é criado pelo Terraform; na AWS, o deploy cria o Secret e o ConfigMap com o endereço do RDS. |
 | **Job** | Executa as migrations com Flyway antes da atualização da API. Um erro nessa etapa interrompe o deploy. |
 | **StatefulSet, PV e PVC** | Executam o PostgreSQL e conectam seu armazenamento persistente no Kind. Esses YAMLs são aplicados pelo Terraform local; na AWS, o banco é o RDS, fora do Kubernetes. |
 
-O deploy AWS aplica `k8s/aws/migrations` e depois `k8s/aws`. Esses conjuntos não
-incluem o banco local nem recriam namespace, ConfigMap ou Secret administrados
-pelo Terraform. O diagnóstico do RDS e o teste de carga são executados
+O deploy AWS cria o banco do ambiente, aplica `k8s/aws/migrations` e depois
+`k8s/aws/homologacao` ou `k8s/aws/producao`. Os namespaces vêm de `infra-oficina-k8s`. O diagnóstico do RDS e o teste de carga são executados
 separadamente, quando necessários.
 
 Detalhes e comandos: [manifestos Kubernetes](k8s/README.md) e
@@ -230,21 +232,20 @@ A infraestrutura usa a região `us-east-1` e os seguintes componentes:
 
 | Componente | Responsabilidade |
 | --- | --- |
-| EKS e um nó EC2 | Executar o Kubernetes e os pods da aplicação |
+| EKS e até dois nós EC2 | Executar o Kubernetes e os pods da aplicação |
 | RDS PostgreSQL 16 | Banco privado, separado do cluster, com armazenamento persistente |
 | ECR | Armazenar as imagens da API e das migrations |
 | S3 | Guardar estados Terraform separados por conta e módulo |
 | Metrics Server e HPA | Medir consumo e ajustar a quantidade de cópias da API |
 
 O RDS aceita conexões do grupo de segurança do EKS. A API usa TLS para acessar o
-banco. Um único nó e um banco Single-AZ são escolhas de laboratório e não oferecem
+banco. Poucos nós e um banco Single-AZ são escolhas de laboratório e não oferecem
 alta disponibilidade. O ambiente AWS consome os créditos da conta Academy.
 
-O Terraform está dividido em:
-
-- `infra/aws/state`: configuração do armazenamento dos estados.
-- `infra/aws/cluster`: EKS, nó, RDS, regras de acesso, ECR e Metrics Server.
-- `infra/aws/platform`: namespace, ConfigMap e Secret no Kubernetes existente.
+O Terraform da AWS fica nos repositórios
+[`infra-oficina-k8s`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-k8s) e
+[`infra-oficina-db`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-db). A pasta `infra/aws`
+continua aqui só até eles serem validados na AWS. O ambiente local segue em `infra/local`.
 
 Em `Settings → Secrets and variables → Actions`, configure:
 
@@ -260,7 +261,8 @@ Na aba **Secrets**, configure:
 | `AWS_SECRET_ACCESS_KEY` | Chave secreta da mesma sessão |
 | `AWS_SESSION_TOKEN` | Token da mesma sessão |
 | `AWS_DB_PASSWORD` | Senha estável do RDS: 16+ caracteres, letras, números, `_` ou `-` |
-| `AWS_JWT_SECRET` | Chave estável da API na AWS, com pelo menos 32 caracteres |
+| `JWT_SECRET_HOMOLOGACAO` e `JWT_SECRET_PRODUCAO` | Chaves da API na AWS, diferentes entre si, com pelo menos 32 caracteres |
+| `ADMIN_EMAIL` e `ADMIN_SENHA` | Primeiro acesso de produção; senha com 12 ou mais caracteres |
 | `CI_DB_PASSWORD` | Senha do banco temporário dos testes |
 | `JWT_SECRET` | Chave de autenticação dos testes |
 | `SONAR_TOKEN` | Token da análise SonarQube, atualmente desativada |
@@ -349,32 +351,20 @@ Os números dos nomes servem para orientar a execução.
 
 | Workflow | Quando executa | O que faz |
 | --- | --- | --- |
-| **1.0 · 🏗️ Build** | PR, push na `main` ou acionamento manual | Compila, executa testes e verifica cobertura mínima de 80% |
-| **1.1 · 🔎 Validate deployment** | PR e push na `main` | Valida workflows, Terraform, manifestos, scripts e migrations |
+| **1.0 · 🏗️ Build** | PR, push na `homolog` ou `main`, ou acionamento manual | Compila, executa testes e verifica cobertura mínima de 80% |
+| **1.1 · 🔎 Validate deployment** | PR e push na `homolog` ou `main` | Valida workflows, Terraform, manifestos, scripts e migrations |
 | **1.2 · 📊 SonarQube** | **Desativado no GitHub Actions** | Arquivo mantido no repositório para a análise de qualidade |
-| **02 · 🏗️ Prepare AWS infrastructure** | Manual | Prepara o S3 internamente e cria ou atualiza a infraestrutura com Terraform |
-| **03 · 🐳 Docker Build and Deploy** | Manual | Publica imagens, executa migrations, atualiza a API e valida `/health` e `/ready` |
+| **02 · 🏗️ Prepare AWS infrastructure (antigo)** | Manual | Em substituição pelos repositórios de infraestrutura; não usar para um ambiente novo |
+| **03 · 🐳 Docker Build and Deploy** | Push na `homolog` ou na `main` | Publica imagens, executa migrations, atualiza a API do ambiente e volta para a versão anterior se ela não ficar saudável |
 
 As verificações ativas `1.0` e `1.1` podem executar em paralelo. O SonarQube (`1.2`)
 está desativado e não aparece no fluxo ativo da imagem.
-**PR ou merge não dispara provisionamento nem deploy AWS.**
+**O merge na `homolog` publica em homologação, e o merge na `main` publica em produção**, desde que a
+variable `DEPLOY_ENABLED` seja `true`. PR nunca faz deploy. A imagem acima ainda mostra o fluxo manual anterior.
 
-Para instalar em uma conta nova:
-
-1. Aguarde as verificações do commit passarem.
-2. Configure `AWS_ACCOUNT_ID` na aba **Variables** e os secrets da conta escolhida.
-3. Acesse `Actions → 02 · Prepare AWS infrastructure → Run workflow`, selecione a
-   branch desejada e, opcionalmente, informe seu IPv4 público com `/32` em
-   `admin_cidr`. O clique em **Run workflow** inicia o provisionamento e pode consumir
-   créditos; não há campo de ID da conta nem confirmação adicional.
-4. Aguarde o término com sucesso. O cluster e o RDS estarão preparados, ainda sem a API.
-5. Execute `03 · Docker Build and Deploy` na mesma conta e revisão aprovada.
-6. Confira a conclusão das migrations, do rollout e das verificações HTTP nos logs.
-
-Para uma nova versão apenas da aplicação, execute as verificações e o deploy `03`.
-Se houver mudanças na infraestrutura, execute também o provisionamento `02` antes
-do deploy. Quando a branch receber novos commits, aguarde as verificações desse
-novo commit e inicie uma nova execução; **Re-run jobs** repete o código da execução antiga.
+Para instalar em uma conta nova, configure as variables e os secrets e siga a ordem:
+`infra-oficina-k8s`, `infra-oficina-db`, este repositório e `app-lambda-oficina-auth`.
+O passo a passo está no [guia de deploy](docs/06-deploy-eks.md).
 
 O IP administrativo opcional permite usar `kubectl` no seu computador. Sem ele,
 o endpoint Kubernetes permanece privado fora das execuções; a pipeline abre acesso
@@ -398,12 +388,12 @@ No Docker Compose:
 | Swagger UI | <http://localhost:8081> |
 | Mailpit: mensagens de e-mail locais | <http://localhost:8025> |
 
-No Kubernetes, o Service é interno. Após o deploy, com kubeconfig e acesso
+Em homologação e no Kind, o Service é interno. Após o deploy, com kubeconfig e acesso
 configurados, encaminhe uma porta para usar a API no seu computador:
 
 ```bash
-# AWS; para Kind, troque oficina-aws por kind-oficina.
-kubectl --context oficina-aws -n oficina port-forward service/oficina-api 8080:80
+# AWS; para Kind, use --context kind-oficina -n oficina.
+kubectl --context oficina-aws -n oficina-homologacao port-forward service/oficina-api 8080:80
 ```
 
 Mantenha esse terminal aberto e, em outro terminal, consulte os endpoints:
@@ -456,11 +446,11 @@ O HPA está configurado para manter **2 a 5 réplicas** da API, com metas de
 pelos containers. Precisa de Metrics Server funcionando.
 
 ```bash
-# Para Kind, troque oficina-aws por kind-oficina.
-kubectl --context oficina-aws -n oficina top pods
-kubectl --context oficina-aws -n oficina get hpa
-kubectl --context oficina-aws -n oficina get deployment oficina-api
-kubectl --context oficina-aws -n oficina describe hpa oficina-api-hpa
+# Para Kind, use --context kind-oficina -n oficina.
+kubectl --context oficina-aws -n oficina-producao top pods
+kubectl --context oficina-aws -n oficina-producao get hpa
+kubectl --context oficina-aws -n oficina-producao get deployment oficina-api
+kubectl --context oficina-aws -n oficina-producao describe hpa oficina-api-hpa
 ```
 
 Confira as duas métricas disponíveis e acompanhe as réplicas antes, durante e após

@@ -15,8 +15,8 @@ de prontidão que verifica a conexão com o PostgreSQL.
 Os arquivos agora estao separados por ambiente; veja [a organizacao Kubernetes](../k8s/README.md).
 A base compartilha API e configuracoes. `k8s/local` inclui a configuracao local;
 `k8s/aws` reutiliza a API com imagem ECR, sem instalar PostgreSQL no cluster nem
-sobrescrever o ConfigMap do RDS. Namespace e Secret sao gerenciados pelo Terraform
-nos dois ambientes; o banco local tambem. Os exemplos manuais de namespace e
+sobrescrever o ConfigMap do RDS. No ambiente local, namespace, Secret e banco sao
+gerenciados pelo Terraform; na AWS, veja o [deploy no EKS](06-deploy-eks.md). Os exemplos manuais de namespace e
 Secret abaixo sao uma alternativa sem Terraform, nao uma etapa adicional.
 
 ## 1. Recursos implementados
@@ -430,7 +430,7 @@ kubectl --context kind-oficina -n oficina get hpa oficina-api-hpa
 ```
 
 A consulta ao Secret acima exibe metadados, sem imprimir os valores. Namespace,
-Secret e banco devem existir antes desse deploy. Para AWS, usar o overlay k8s/aws
+Secret e banco devem existir antes desse deploy. Para AWS, usar o overlay do ambiente em k8s/aws
 depois de selecionar a imagem ECR; nao aplicar o overlay local no EKS.
 
 ### Acesso local
