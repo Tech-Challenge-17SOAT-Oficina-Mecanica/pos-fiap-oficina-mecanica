@@ -316,7 +316,7 @@ administrados por esses estados.
 | **S3** | Mantém os estados Terraform entre execuções da pipeline, com versionamento e bloqueio para alterações concorrentes. |
 | **ECR** | Guarda as imagens Docker da API e do Flyway com tags do commit. O EKS baixa essas imagens para executá-las; publicar no ECR não inicia a aplicação. |
 | **EKS** | Fornece o Kubernetes gerenciado, que administra os pods, Services, Jobs e a atualização da API. |
-| **EC2** | Fornece a máquina do grupo de nós do EKS, onde executam os containers da API, das migrations e dos componentes Kubernetes. Nosso laboratório usa um nó. |
+| **EC2** | Fornece as máquinas do grupo de nós do EKS, onde executam os containers da API, das migrations e dos componentes Kubernetes. Nosso laboratório usa até dois nós. |
 | **RDS PostgreSQL** | Executa o banco privado e mantém os dados independentemente dos pods. O Job Flyway prepara as tabelas antes da atualização da API; a API acessa o banco usando TLS. |
 | **VPC e sub-redes** | Definem a rede usada por EKS e RDS. O Terraform reutiliza a VPC e sub-redes existentes descobertas na conta Academy. |
 | **Internet Gateway e rotas** | Oferecem o caminho de saída das sub-redes públicas usadas pelos nós para baixar imagens e acessar serviços. A pipeline verifica essa rota existente. |

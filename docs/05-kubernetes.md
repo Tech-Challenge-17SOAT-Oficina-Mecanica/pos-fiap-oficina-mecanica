@@ -578,9 +578,10 @@ a amostra observada e não representam uma garantia de capacidade em outro ambie
 
 ## 9. Imagem no Amazon ECR
 
-O workflow `.github/workflows/docker-build-push.yml` e acionado manualmente e publica
-no ECR `oficina-mecanica`, em `us-east-1`, depois de conferir sucesso de Build e
-Validate deployment no SHA selecionado. PRs, push e acionamentos de Build nao publicam.
+O workflow `.github/workflows/docker-build-push.yml` roda no push para `homolog` ou
+`main` e publica no ECR `oficina-mecanica`, em `us-east-1`, depois que Build e Validate
+deployment passam no mesmo SHA. PRs nao publicam, e nada acessa a AWS sem a variable
+`DEPLOY_ENABLED` igual a `true`.
 
 O checkout e a tag utilizam o mesmo SHA completo aprovado pelo CI:
 
@@ -593,7 +594,7 @@ O repositorio ECR deve existir. Os Secrets do GitHub `AWS_ACCESS_KEY_ID`,
 validas da sessao Academy. A publicacao real ainda precisa ser validada.
 
 O workflow publica API e Flyway e executa migrations e deploy no EKS depois da
-publicacao, usando o mesmo SHA, somente por acionamento manual com CI aprovado.
+publicacao, usando o mesmo SHA, no ambiente da branch.
 Ver [guia de deploy](06-deploy-eks.md). As maquinas EKS ja
 possuem permissao de leitura ECR; acesso do runner ao EKS, credenciais e execucao
 real ainda precisam ser validados antes de considerar o deploy comprovado.
