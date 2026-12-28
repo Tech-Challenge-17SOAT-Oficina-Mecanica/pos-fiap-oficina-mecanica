@@ -87,12 +87,13 @@ jobs:
       - name: 🗃️ Init database
         if: ${{ (inputs.database || 'postgres') == 'postgres' }}
         run: |
+          bash scripts/buscar-repo.sh infra-oficina-db
           docker run --rm \
             --network "${{ job.services.postgres.network }}" \
-            -v "${{ github.workspace }}:/workspace" \
+            -v "${{ github.workspace }}/.repos/infra-oficina-db/db:/db:ro" \
             -e PGPASSWORD="$DB_PASSWORD" \
             postgres:16-alpine \
-            sh -ec 'for migration in /workspace/db/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -h postgres -U oficina -d oficina < "$migration"; done; psql -v ON_ERROR_STOP=1 -h postgres -U oficina -d oficina < /workspace/db/seeds/V900__dados_iniciais.sql'
+            sh -ec 'for migration in /db/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -h postgres -U oficina -d oficina < "$migration"; done; psql -v ON_ERROR_STOP=1 -h postgres -U oficina -d oficina < /db/seeds/V900__dados_iniciais.sql'
 
       - name: 🧪 Run tests
         run: go test ./...
@@ -133,12 +134,13 @@ jobs:
       - name: 🗃️ Init database
         if: ${{ (inputs.database || 'postgres') == 'postgres' }}
         run: |
+          bash scripts/buscar-repo.sh infra-oficina-db
           docker run --rm \
             --network "${{ job.services.postgres.network }}" \
-            -v "${{ github.workspace }}:/workspace" \
+            -v "${{ github.workspace }}/.repos/infra-oficina-db/db:/db:ro" \
             -e PGPASSWORD="$DB_PASSWORD" \
             postgres:16-alpine \
-            sh -ec 'for migration in /workspace/db/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -h postgres -U oficina -d oficina < "$migration"; done; psql -v ON_ERROR_STOP=1 -h postgres -U oficina -d oficina < /workspace/db/seeds/V900__dados_iniciais.sql'
+            sh -ec 'for migration in /db/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -h postgres -U oficina -d oficina < "$migration"; done; psql -v ON_ERROR_STOP=1 -h postgres -U oficina -d oficina < /db/seeds/V900__dados_iniciais.sql'
 
       - name: 📊 Enforce minimum coverage
         env:

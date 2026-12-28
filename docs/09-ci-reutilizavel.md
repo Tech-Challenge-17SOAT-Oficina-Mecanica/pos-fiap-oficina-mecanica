@@ -27,7 +27,8 @@ jobs:
 ```
 
 Por padrão, a chamada não inicia PostgreSQL. A opção `database: postgres` é
-para projetos que usam a estrutura de migrations e seed da oficina. Nesse caso
+para projetos que usam o banco da oficina: o repositório chamador precisa ter o
+`scripts/buscar-repo.sh`, que baixa as migrations de `infra-oficina-db`. Nesse caso
 passe `CI_DB_PASSWORD` e `JWT_SECRET` de teste explicitamente em `secrets`.
 Use `coverage-packages` e `coverage-scope` para ajustar os pacotes medidos.
 

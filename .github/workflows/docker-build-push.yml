@@ -33,6 +33,8 @@ jobs:
     if: vars.DEPLOY_ENABLED == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/homolog')
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      db_sha: ${{ steps.banco.outputs.sha }}
 
     steps:
       - name: Validate configured account
@@ -46,6 +48,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/aguardar-ci.sh build.yml deploy-validation.yml
+
+      # Na homolog usa a homolog de la; na main, a main.
+      - name: 📥 Get infra-oficina-db
+        id: banco
+        run: |
+          bash scripts/buscar-repo.sh infra-oficina-db
+          echo "sha=$(git -C .repos/infra-oficina-db rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: ⚙️ Setup Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -81,11 +90,11 @@ jobs:
       - name: 🗃️ Build and push migrations image
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: ./Dockerfile.migrations
+          context: .repos/infra-oficina-db
+          file: .repos/infra-oficina-db/Dockerfile.migrations
           platforms: linux/amd64
           push: true
-          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ env.SOURCE_SHA }}-migrations
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:migrations-${{ steps.banco.outputs.sha }}
           cache-from: type=gha,scope=migrations
           cache-to: type=gha,mode=max,scope=migrations
 
@@ -111,11 +120,23 @@ jobs:
           ref: ${{ env.SOURCE_SHA }}
           path: api
 
+      # O mesmo commit usado para gerar a imagem das migrations.
+      - name: 📥 Checkout infra-oficina-db
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ github.repository_owner }}/infra-oficina-db
+          ref: ${{ needs.build-and-push.outputs.db_sha }}
+          path: banco
+          persist-credentials: false
+
       - name: 🚦 Wait for the other environment
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          echo "infra-oficina-k8s: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "- infra-oficina-k8s: $(git rev-parse HEAD)"
+            echo "- infra-oficina-db: $(git -C banco rev-parse HEAD)"
+          } >> "$GITHUB_STEP_SUMMARY"
           bash scripts/aguardar-vez.sh docker-build-push.yml
 
       - name: 🔑 Configure AWS credentials
@@ -162,6 +183,7 @@ jobs:
         shell: bash
         env:
           API_DIR: api
+          DB_DIR: banco
           DB_PASSWORD: ${{ secrets.AWS_DB_PASSWORD }}
           JWT_SECRET: ${{ github.ref == 'refs/heads/main' && secrets.JWT_SECRET_PRODUCAO || secrets.JWT_SECRET_HOMOLOGACAO }}
           ADMIN_EMAIL: ${{ github.ref == 'refs/heads/main' && secrets.ADMIN_EMAIL || '' }}

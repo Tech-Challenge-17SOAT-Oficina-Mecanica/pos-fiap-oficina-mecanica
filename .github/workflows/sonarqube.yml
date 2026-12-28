@@ -43,12 +43,13 @@ jobs:
 
       - name: Init database
         run: |
+          bash scripts/buscar-repo.sh infra-oficina-db
           docker run --rm \
             --network "${{ job.services.postgres.network }}" \
-            -v "${{ github.workspace }}:/workspace" \
+            -v "${{ github.workspace }}/.repos/infra-oficina-db/db:/db:ro" \
             -e PGPASSWORD=oficina \
             postgres:16-alpine \
-            sh -c 'for migration in /workspace/db/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -h postgres -U oficina -d oficina < "$migration"; done; psql -v ON_ERROR_STOP=1 -h postgres -U oficina -d oficina < /workspace/db/seeds/V900__dados_iniciais.sql'
+            sh -c 'for migration in /db/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -h postgres -U oficina -d oficina < "$migration"; done; psql -v ON_ERROR_STOP=1 -h postgres -U oficina -d oficina < /db/seeds/V900__dados_iniciais.sql'
 
       - name: Test coverage
         run: go test -covermode=atomic -coverpkg=./internal/... -coverprofile=coverage.out ./internal/... ./tests/integration/...

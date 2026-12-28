@@ -58,10 +58,9 @@ dependências. O desenho e os exemplos implementados estão em
 O [Modelo Entidade-Relacionamento](docs/04-modelo-entidade-relacionamento.md)
 apresenta as entidades, os relacionamentos e as decisões de modelagem.
 
-- `db/migrations/`: scripts SQL de criação e evolução do schema.
-- `db/seeds/`: dados iniciais para desenvolvimento e demonstração local.
-- `Dockerfile.migrations`: imagem Flyway usada pelo deploy AWS para aplicar
-  migrations pendentes e registrar versões e checksums.
+As tabelas, as migrations e os dados iniciais ficam no repositório
+[`infra-oficina-db`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-db). O `make` e a CI
+baixam esses arquivos em `.repos/`, pasta ignorada pelo Git.
 
 Terraform cria a infraestrutura do banco; as migrations criam e atualizam as
 tabelas. O deploy AWS não carrega o seed automaticamente.
@@ -150,9 +149,9 @@ Cada parte do projeto fica no seu repositório:
 
 | Repositório | Conteúdo |
 | --- | --- |
-| Este | API, migrations, testes e publicação das imagens |
+| Este | API, testes e publicação das imagens |
 | [`infra-oficina-k8s`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-k8s) | Cluster EKS, namespaces, manifestos do Kubernetes, script de deploy e ambiente local com Kind |
-| [`infra-oficina-db`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-db) | PostgreSQL 16 no Amazon RDS |
+| [`infra-oficina-db`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-db) | PostgreSQL 16 no Amazon RDS, migrations e dados iniciais |
 | [`app-lambda-oficina-auth`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/app-lambda-oficina-auth) | Autenticação por CPF |
 
 ```mermaid
@@ -161,12 +160,14 @@ flowchart LR
     K8S[infra-oficina-k8s] -->|manifestos e script de deploy| API
     API -->|deploy| EKS[Amazon EKS]
     K8S -->|Terraform| EKS
-    DB[infra-oficina-db] -->|Terraform| RDS[(Amazon RDS)]
+    DB[infra-oficina-db] -->|migrations| API
+    DB -->|Terraform| RDS[(Amazon RDS)]
     ECR --> EKS
     EKS --> RDS
 ```
 
-O deploy daqui baixa os manifestos do `infra-oficina-k8s`, na branch do mesmo ambiente. O passo a passo está no
+O deploy daqui baixa os manifestos do `infra-oficina-k8s` e as migrations do `infra-oficina-db`, na branch do mesmo
+ambiente. O passo a passo está no
 [guia de deploy](docs/06-deploy-eks.md).
 
 ### Configuração do GitHub
@@ -207,7 +208,7 @@ Os números dos nomes servem para orientar a execução.
 | Workflow | Quando executa | O que faz |
 | --- | --- | --- |
 | **1.0 · 🏗️ Build** | PR, push na `homolog` ou `main`, ou acionamento manual | Compila, executa testes e verifica cobertura mínima de 80% |
-| **1.1 · 🔎 Validate deployment** | PR e push na `homolog` ou `main` | Valida workflows, migrations e dados iniciais |
+| **1.1 · 🔎 Validate deployment** | PR e push na `homolog` ou `main` | Valida workflows e a criação dos bancos com os dados iniciais |
 | **1.2 · 📊 SonarQube** | **Desativado no GitHub Actions** | Arquivo mantido no repositório para a análise de qualidade |
 | **03 · 🐳 Docker Build and Deploy** | Push na `homolog` ou na `main` | Publica imagens, executa migrations, atualiza a API do ambiente e volta para a versão anterior se ela não ficar saudável |
 
@@ -353,9 +354,6 @@ pos-fiap-oficina-mecanica/
 │   ├── domain/                  # Entidades e regras de negócio
 │   ├── infrastructure/          # Repositórios e integrações
 │   └── shared/                  # Configuração, banco e HTTP compartilhados
-├── db/
-│   ├── migrations/              # Evolução do schema
-│   └── seeds/                   # Dados de desenvolvimento local
 ├── tests/
 │   ├── integration/             # Testes de integração
 │   └── architecture/            # Direção das dependências e limites das camadas
@@ -365,7 +363,6 @@ pos-fiap-oficina-mecanica/
 ├── .github/workflows/          # GitHub Actions
 ├── .env.example                # Exemplo de configuração local
 ├── Dockerfile                  # Imagem da API
-├── Dockerfile.migrations       # Imagem Flyway
 ├── docker-compose.yml          # Ambiente de desenvolvimento
 ├── Makefile                    # Comandos de execução e testes
 ├── openapi.yaml                # Contrato da API

@@ -15,3 +15,5 @@ infra/local/cluster/kubeconfig
 infra/local/.local/
 infra/aws/.local/
 **/terraform.tfvars.json
+# Copias baixadas por scripts/buscar-repo.sh.
+.repos/

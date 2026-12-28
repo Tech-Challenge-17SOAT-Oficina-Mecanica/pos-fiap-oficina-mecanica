@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   validate:
-    name: 🔎 Validate migrations and deploy data
+    name: 🔎 Validate workflows and deploy data
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -22,33 +22,14 @@ jobs:
           docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7 -shellcheck= -pyflakes=
           for script in scripts/*.sh; do bash -n "$script"; done
 
-      # Uma mudanca que depende dos dois repositorios usa o mesmo nome de branch em ambos.
-      # Sem ela, vale a branch de destino. O deploy usa sempre homolog ou main.
-      - name: 🔎 Choose infra-oficina-k8s branch
-        id: k8s
-        env:
-          ORIGEM: ${{ github.head_ref || github.ref_name }}
-          DESTINO: ${{ github.base_ref || github.ref_name }}
+      # Usa a branch de mesmo nome, se existir, ou a do ambiente de destino.
+      - name: 📥 Get infra-oficina-db and infra-oficina-k8s
         run: |
-          url="https://github.com/$GITHUB_REPOSITORY_OWNER/infra-oficina-k8s"
-          ref=homolog
-          if [[ "$DESTINO" == main ]]; then ref=main; fi
-          if [[ "$ORIGEM" != homolog ]] && git ls-remote --exit-code "$url" "refs/heads/$ORIGEM" > /dev/null; then ref=$ORIGEM; fi
-          echo "Branch usada: $ref"
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-
-      - name: 📥 Checkout infra-oficina-k8s
-        uses: actions/checkout@v6
-        with:
-          repository: ${{ github.repository_owner }}/infra-oficina-k8s
-          ref: ${{ steps.k8s.outputs.ref }}
-          path: infra-k8s
-          persist-credentials: false
-
-      - name: 🗃️ Test migrations in disposable PostgreSQL
-        run: bash scripts/test-migrations.sh
+          bash scripts/buscar-repo.sh infra-oficina-db
+          bash scripts/buscar-repo.sh infra-oficina-k8s
 
       - name: 🌱 Test database creation and initial data
         env:
-          K8S_DIR: infra-k8s
-        run: bash scripts/test-dados-iniciais.sh
+          API_DIR: .
+          K8S_DIR: .repos/infra-oficina-k8s
+        run: bash .repos/infra-oficina-db/scripts/test-dados-iniciais.sh
