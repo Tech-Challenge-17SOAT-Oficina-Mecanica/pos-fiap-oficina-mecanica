@@ -1,11 +1,9 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-# Namespace, Secret e ConfigMap com RDS sao provisionados pelo Terraform AWS.
-# O diagnostico verificar-rds.yaml e executado separadamente, quando necessario.
+# Compartilhado por homologacao e producao; o deploy aplica somente a pasta do ambiente.
+# Namespaces vem de infra-oficina-k8s. Secret e ConfigMap sao criados por deploy-eks.sh.
 resources:
-  - ../base/api
-patches:
-  - path: service-publico.yaml
+  - ../../base/api
 images:
   - name: oficina-api
     # O deploy preenche o URI descoberto na conta autenticada; nunca aplicar este marcador.

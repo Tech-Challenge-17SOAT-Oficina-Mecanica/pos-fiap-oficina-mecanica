@@ -11,7 +11,11 @@ k8s/
     metrics-server/      Instalacao com excecao TLS exclusiva do Kind
     kustomization.yaml   API + ConfigMap local
   aws/
-    kustomization.yaml   API com imagem ECR, sem banco ou ConfigMap local
+    comum/               API com imagem ECR, compartilhada pelos dois ambientes
+    homologacao/         Namespace oficina-homologacao, interno, 1 a 2 pods
+    producao/            Namespace oficina-producao, NLB publico, 2 a 5 pods
+    banco/               Job que cria o banco e inclui os dados iniciais
+    migrations/          Job Flyway com TLS do RDS
     verificar-rds.yaml   Diagnostico opcional da conexao ao RDS
   tests/                 Carga k6 opcional, nao executada pelos overlays
 ```
@@ -37,10 +41,10 @@ sem Terraform; nao aplicar exemplos com marcadores sobre credenciais reais.
 
 ## AWS
 
-`infra/aws` cria EKS, RDS, namespace, Secret e ConfigMap com endpoint RDS e TLS.
-Nao existe PostgreSQL em pod nesse ambiente.
+Os repositorios `infra-oficina-k8s` e `infra-oficina-db` criam o cluster, os namespaces e o RDS.
+Secret e ConfigMap sao criados por `scripts/deploy-eks.sh`. Nao existe PostgreSQL em pod nesse ambiente.
 
-A API usa Service LoadBalancer com NLB publico pelo controlador integrado do EKS
+Em producao, a API usa Service LoadBalancer com NLB publico pelo controlador integrado do EKS
 tradicional. Requer sub-redes publicas descobertas pelo controlador (tag
 `kubernetes.io/role/elb=1`) e permissoes AWS para provisionar o balanceador.
 O balanceador tem custo enquanto existir. O ambiente local permanece ClusterIP.
@@ -48,24 +52,23 @@ Esta configuracao inicial usa HTTP na porta 80; nao enviar senhas ou tokens por
 essa conexao sem configurar HTTPS. Para consultar o endereco apos o deploy:
 
 ```bash
-kubectl -n oficina get service oficina-api -w
+kubectl -n oficina-producao get service oficina-api -w
 # Testar http://<EXTERNAL-IP>/health e /ready.
-# Se permanecer Pending: kubectl -n oficina describe service oficina-api
+# Se permanecer Pending: kubectl -n oficina-producao describe service oficina-api
 ```
 
-Antes do deploy, substituir `DEFINIR_SHA_DO_COMMIT` em `aws/kustomization.yaml`
+Antes do deploy, substituir `DEFINIR_SHA_DO_COMMIT` em `aws/comum/kustomization.yaml`
 pelo SHA completo publicado no ECR. Conferir conta e regiao do registry. O script
 da pipeline preenche a imagem a partir do mesmo commit aprovado pelo CI.
 
 ```bash
-kubectl kustomize k8s/aws
-# Somente depois de selecionar imagem, executar migrations e preparar metricas:
-kubectl --context oficina-aws apply -k k8s/aws
+kubectl kustomize k8s/aws/homologacao
+kubectl kustomize k8s/aws/producao
 ```
 
-Esse overlay NAO instala Metrics Server. O Terraform cluster o prepara como add-on
+Esses overlays NAO instalam Metrics Server. O Terraform cluster o prepara como add-on
 EKS; nao aplicar a excecao `--kubelet-insecure-tls` do Kind na AWS.
-Diagnostico RDS: `kubectl --context oficina-aws apply -f k8s/aws/verificar-rds.yaml`.
+Diagnostico RDS: `kubectl --context oficina-aws -n oficina-homologacao apply -f k8s/aws/verificar-rds.yaml`.
 
 Nao aplicar recursivamente toda a pasta k8s: isso mistura ambientes, exemplos e
 tarefas opcionais. `kubectl kustomize` apenas renderiza; nao altera o cluster.
@@ -73,7 +76,7 @@ tarefas opcionais. `kubectl kustomize` apenas renderiza; nao altera o cluster.
 Migrations sao renderizadas separadamente em `k8s/local/migrations` e
 `k8s/aws/migrations`. AWS adiciona verificacao TLS do RDS. O script deploy-eks.sh
 atualiza imagens e sufixo do Job no workspace do runner, executa migrations antes
-da API e preserva namespace, Secret e ConfigMap gerenciados pelo Terraform.
+da API e cuida do Secret e do ConfigMap. Fluxo completo: [deploy no EKS](../docs/06-deploy-eks.md).
 
 Teste estatico dos overlays, sem acesso a clusters:
 

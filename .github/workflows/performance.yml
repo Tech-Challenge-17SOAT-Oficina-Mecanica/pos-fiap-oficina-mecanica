@@ -14,7 +14,7 @@ on:
       - 'scripts/test-performance.sh'
       - '.github/workflows/performance.yml'
   push:
-    branches: [main]
+    branches: [homolog, main]
     paths:
       - 'cmd/**'
       - 'internal/**'

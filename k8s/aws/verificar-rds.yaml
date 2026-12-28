@@ -2,7 +2,6 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: verificar-rds
-  namespace: oficina
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 180

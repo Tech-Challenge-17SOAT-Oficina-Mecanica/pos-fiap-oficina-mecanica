@@ -1,5 +1,11 @@
 # AWS Academy: EKS + PostgreSQL no RDS
 
+> **Em substituição.** O cluster passa a ser criado por
+> [`infra-oficina-k8s`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-k8s) e o banco por
+> [`infra-oficina-db`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-db). Este código fica
+> aqui só até eles serem validados na AWS e para remover o ambiente antigo. **Não crie um ambiente novo por aqui:** o
+> deploy atual não usa o namespace `oficina`.
+
 O fluxo atual esta em [AUTOMACAO.md](AUTOMACAO.md): Secrets, escolha da conta,
 preparacao, deploy, estados existentes, protecoes e acesso temporario do runner.
 Merge ou PR nao cria infraestrutura nem faz deploy. Os workflows AWS sao manuais.

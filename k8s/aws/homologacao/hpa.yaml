@@ -1,0 +1,8 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: oficina-api-hpa
+  namespace: oficina
+spec:
+  minReplicas: 1
+  maxReplicas: 2

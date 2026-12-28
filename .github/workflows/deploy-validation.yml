@@ -3,7 +3,7 @@ name: 1.1 · 🔎 Validate deployment
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [homolog, main]
 
 permissions:
   contents: read
@@ -34,14 +34,19 @@ jobs:
           bash scripts/test-aws-automation.sh
           pwsh -NoProfile -File scripts/test-k8s-overlays.ps1
           kubectl kustomize k8s/local > local-rendered.yaml
-          kubectl kustomize k8s/aws > app-rendered.yaml
+          kubectl kustomize k8s/aws/homologacao > homologacao-rendered.yaml
+          kubectl kustomize k8s/aws/producao > producao-rendered.yaml
+          sed 's/ETAPA/criar-banco/g' k8s/aws/banco/job.yaml > banco-rendered.yaml
           kubectl kustomize k8s/local/migrations > local-migrations-rendered.yaml
           kubectl kustomize k8s/aws/migrations > migrations-rendered.yaml
           docker run --rm -v "$PWD:/repo:ro" ghcr.io/yannh/kubeconform:v0.7.0 \
-            -strict -summary /repo/local-rendered.yaml /repo/app-rendered.yaml /repo/local-migrations-rendered.yaml /repo/migrations-rendered.yaml
+            -strict -summary /repo/local-rendered.yaml /repo/homologacao-rendered.yaml /repo/producao-rendered.yaml /repo/banco-rendered.yaml /repo/local-migrations-rendered.yaml /repo/migrations-rendered.yaml
 
       - name: 🗃️ Test migrations in disposable PostgreSQL
         run: bash scripts/test-migrations.sh
+
+      - name: 🌱 Test database creation and initial data
+        run: bash scripts/test-dados-iniciais.sh
 
   terraform:
     name: Terraform (${{ matrix.directory }})

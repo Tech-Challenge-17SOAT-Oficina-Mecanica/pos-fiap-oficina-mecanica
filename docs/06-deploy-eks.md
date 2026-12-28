@@ -1,132 +1,88 @@
-# Deploy no EKS com Kustomize e migrations
+# Deploy no EKS em homologação e produção
 
-O deploy usa o cluster `oficina-academy`, na regiao `us-east-1`, e o repositorio
-ECR `oficina-mecanica`. O deploy e iniciado manualmente; o merge na main nao o executa. A execucao manual
-permite testar a branch selecionada no mesmo cluster de laboratorio, antes do merge.
+O deploy segue a [ADR-004](adrs/ADR-004-estrategia-de-deploy.md): dois ambientes no mesmo cluster, publicação
+automática após o merge, rolling update e rollback automático.
+
+| Branch | Ambiente | Namespace | Banco | Acesso |
+| --- | --- | --- | --- | --- |
+| `homolog` | Homologação | `oficina-homologacao` | `oficina_homologacao` | `kubectl port-forward` |
+| `main` | Produção | `oficina-producao` | `oficina_producao` | Load balancer público |
+
+## Ordem entre os repositórios
+
+1. [`infra-oficina-k8s`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-k8s): cluster, ECR e namespaces.
+2. [`infra-oficina-db`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-db): RDS PostgreSQL 16.
+3. Este repositório: configuração, bancos, migrations, dados iniciais e API.
+4. [`app-lambda-oficina-auth`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/app-lambda-oficina-auth): autenticação por CPF.
 
 ## Fluxo
 
-1. O workflow `Build` valida compilacao, testes e cobertura minima de 80%.
-2. O workflow `Docker Build and Deploy` publica a API com a tag do commit aprovado
-   e o Flyway com a tag `<commit>-migrations`, no mesmo repositorio ECR.
-3. No mesmo arquivo `.github/workflows/docker-build-push.yml`, o job `deploy`
-   depende de `build-and-push` por `needs`. Ambos usam `github.sha` da revisao selecionada
-   do CI aprovado para checkout e imagens; nao precisam transferir artifacts.
-4. O workflow configura AWS, kubectl e Kustomize. Credenciais AWS ficam nos secrets
-   `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` e `AWS_SESSION_TOKEN`.
-5. Terraform prepara EKS, RDS, namespace, Secret e ConfigMap. O script verifica os recursos existentes, sem sobrescrever as configuracoes do RDS.
-6. Um Job Kubernetes executa Flyway dentro do cluster, com acesso privado ao RDS.
-   O JDBC usa verify-full e o certificado RDS incluido na imagem. O banco nao e exposto ao runner.
-7. Somente depois do Job concluir, aplica a API com Kustomize, aguarda o rollout
-   e consulta `/health` e `/ready` por um port-forward temporario.
+O workflow `docker-build-push.yml` roda no push para `homolog` ou `main`, ou por **Run workflow** nessas branches:
 
-Deploys sao serializados, sem cancelar migrations em andamento. Execucoes antigas
-sao ignoradas antes de aplicar recursos se a `main` ja avancou. Se a migration
-falhar, o script exibe o diagnostico e nao aplica o Deployment da API. Nao ha
-rollback automatico de schema ou de aplicacao.
+1. Espera `build.yml` e `deploy-validation.yml` passarem para o **mesmo commit**.
+2. Publica no ECR a imagem da API (`<commit>`) e a do Flyway (`<commit>-migrations`).
+3. Cria ou atualiza o Secret e o ConfigMap do ambiente, com o endereço do RDS.
+4. Cria o banco do ambiente, se ele ainda não existir.
+5. Executa as migrations com Flyway.
+6. Inclui os dados iniciais, somente se não houver nenhum usuário cadastrado.
+7. Atualiza a API com rolling update e consulta `/health` e `/ready`.
 
-A conta e configurada na Variable AWS_ACCOUNT_ID do GitHub; ela deve corresponder
-aos Secrets AWS. O provisionamento e o deploy conferem a identidade automaticamente.
+Se as etapas 4 a 6 falharem, a API não é alterada. Se a etapa 7 falhar, o script executa `kubectl rollout undo` para a
+versão que estava no ar e marca o deploy como falho.
 
-## Teste manual antes do merge
+> O rollback **não desfaz migrations** nem mudanças no Secret e no ConfigMap. Toda migration deve funcionar com a
+> versão atual e com a nova.
 
-O arquivo de workflow ja existe na branch padrao. A versao da PR adiciona
-`workflow_dispatch`, que pode ser acionado pelo CLI com a referencia da branch:
+Mudanças apenas em documentação não disparam o deploy. Um commit que já não é o último da branch é ignorado.
 
-```bash
-gh workflow run docker-build-push.yml \
-  --repo Tech-Challenge-17SOAT-Oficina-Mecanica/pos-fiap-oficina-mecanica \
-  --ref main
-```
+## Configuração no GitHub
 
-A execucao exige sucesso de Build e Validate deployment para o mesmo commit
-(incluindo testes e cobertura). Usa o SHA da branch selecionada para as duas
-imagens, e verifica se essa branch nao avancou antes de aplicar recursos.
-O teste manual publica imagens e altera o namespace `oficina` no EKS: nao e
-dry-run nem ambiente separado. Nao carrega seed. Nenhum merge na main e necessario.
+Em **Settings → Secrets and variables → Actions**. O que é usado por mais de um repositório deve ficar na organização.
+Um secret do repositório com o mesmo nome tem prioridade: apague os antigos daqui ao criar os da organização.
 
-## Recursos Kustomize
+| Tipo | Nome | Valor |
+| --- | --- | --- |
+| Variable | `AWS_ACCOUNT_ID` | ID de 12 dígitos da conta |
+| Variable | `DEPLOY_ENABLED` | `true` para permitir deploys. Sem ela, o workflow é ignorado |
+| Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Sessão do AWS Academy |
+| Secret | `AWS_DB_PASSWORD` | A mesma senha usada por `infra-oficina-db` |
+| Secret | `JWT_SECRET_HOMOLOGACAO`, `JWT_SECRET_PRODUCAO` | Chaves **diferentes**, com 32 ou mais caracteres |
+| Secret | `ADMIN_EMAIL`, `ADMIN_SENHA` | Primeiro acesso de produção; senha com 12 ou mais caracteres |
 
-- `k8s/aws/kustomization.yaml`: Service, Deployment da API e HPA compartilhados.
-  Nao inclui banco, namespace, ConfigMap, Secret ou teste k6; Terraform gerencia esses recursos de infraestrutura.
-- `k8s/aws/migrations/kustomization.yaml`: Job Flyway, executado separadamente antes
-  da aplicacao. Nome e imagem sao ajustados no workspace do runner.
-- As imagens locais sao substituidas por referencias ECR com tags por commit;
-  essas alteracoes nao sao commitadas de volta ao repositorio.
+As chaves JWT precisam ser diferentes porque a conta de exemplo de homologação é pública neste repositório: com a mesma
+chave, um token gerado lá seria aceito em produção. A pipeline recusa chaves iguais.
 
-Para somente visualizar os manifests, sem acessar o cluster:
+## Dados iniciais
+
+- **Homologação** recebe `db/seeds`, com a conta `mecanico@oficina.local` e os cenários de teste.
+- **Produção** recebe somente um administrador, com os Secrets acima, e as categorias do estoque, que não têm cadastro
+  pela API. O administrador cria os demais usuários.
+
+## Consultar os ambientes
 
 ```bash
-kubectl kustomize k8s/aws
-kubectl kustomize k8s/aws/migrations
+aws eks update-kubeconfig --region us-east-1 --name oficina-academy --alias oficina-aws
+kubectl --context oficina-aws -n oficina-homologacao port-forward service/oficina-api 8080:80
+kubectl --context oficina-aws -n oficina-producao get service oficina-api
+kubectl --context oficina-aws -n oficina-producao get pods,jobs
 ```
 
-Os renders locais ainda utilizam imagens locais. O workflow preenche as imagens
-ECR antes da aplicacao; `kubectl apply -k k8s/aws` sozinho nao executa as migrations.
+O endpoint do cluster aceita somente IPs autorizados. O runner recebe um acesso `/32` temporário, removido ao terminar.
+Para usar `kubectl` no seu computador, configure `ADMIN_CIDR` em `infra-oficina-k8s`.
 
-## Pre-requisitos no ambiente
+O load balancer de produção usa HTTP. Não envie dados reais antes de o HTTPS ser configurado no Kong (ADR-002).
 
-- Node EKS pronto, acesso ao ECR e capacidade para Flyway, API e
-  componentes do Kubernetes; o rollout da API pode precisar de um Pod adicional.
-- RDS disponivel e acessivel pela porta 5432 a partir do grupo das maquinas EKS; nao requer driver EBS no Kubernetes.
-- Namespace `oficina` e Secret `oficina-api-secret`, com `DB_USER`, `DB_PASSWORD`
-  e `JWT_SECRET`. O workflow verifica a existencia e nao imprime nem sobrescreve
-  o Secret. Se a API usa `DATABASE_URL`, ela deve apontar para o mesmo banco que
-  as variaveis `DB_*` utilizadas pelo Job.
-- Identidade AWS do Actions autorizada no EKS para ler o Secret por metadados,
-  aplicar os manifests, criar e acompanhar Jobs, consultar logs e fazer port-forward.
-  Os secrets AWS do GitHub nao concedem RBAC Kubernetes automaticamente.
-- Metrics Server instalado pelo workflow de infraestrutura como add-on EKS. O HPA nao aumenta o numero de nodes.
+## Migrations
 
-Nao se aplicam credenciais do banco de testes do CI neste ambiente. As credenciais
-temporarias do Academy precisam estar validas no momento da publicacao e do deploy.
+O Flyway registra versões e checksums em `flyway_schema_history` e executa somente o que está pendente. Não edite um SQL
+já aplicado: crie uma versão nova. O Flyway roda dentro do cluster, com TLS verificado, porque o RDS não é público.
 
-## Historico e primeira aplicacao
-
-Flyway registra versoes e checksums na tabela `flyway_schema_history`. Na primeira
-execucao em um banco vazio, aplica os 22 SQLs existentes. Nas proximas, valida o
-historico e executa somente versoes pendentes. O seed V900 nao entra na imagem.
-
-Durante o build, somente nas copias incorporadas a imagem, removem-se os wrappers
-externos BEGIN/COMMIT. Flyway controla a transacao e registra o historico junto
-com o SQL. Os arquivos originais mantem esses wrappers para os fluxos com psql.
-
-Os prefixos repetidos V005, V006, V008 e V009 receberam subversoes, como V005.1,
-V005.2 e V005.3. Apenas os nomes mudaram; a ordem anterior e o conteudo dos arquivos
-foram preservados. Os comandos existentes do Makefile e CI continuam ordenando
-os arquivos por nome. Novas migrations devem usar versoes unicas e crescentes.
-
-Nao editar SQL ja aplicado com Flyway. Banco com schema criado manualmente e sem
-historico nao e assumido como vazio: Flyway deve bloquear a inicializacao e a
-adocao desse banco precisa ser planejada. Nao habilitar baseline automatico.
-
-O Job tem prazo de 600 segundos, nao repete automaticamente uma falha e e removido
-apos um dia. Logs devem ser consultados antes da remocao:
+## Testes sem AWS
 
 ```bash
-kubectl get jobs -n oficina
-kubectl logs job/NOME_DO_JOB -n oficina
-kubectl get pods -n oficina
+bash scripts/test-deploy-eks.sh        # ordem, segredos e rollback, com comandos simulados
+bash scripts/test-migrations.sh        # Flyway em um PostgreSQL descartável (Docker)
+bash scripts/test-dados-iniciais.sh    # bancos e dados iniciais (Docker)
 ```
 
-## Validacao automatizada
-
-O workflow `Validate deployment` renderiza Kustomize, valida schemas Kubernetes
-e workflows, e executa `scripts/test-migrations.sh` em Docker. O teste cria seu
-proprio banco descartavel e verifica primeira aplicacao, reexecucao sem duplicacao,
-rejeicao de checksum alterado e rollback de uma migration invalida.
-
-Para repetir localmente com Docker ativo:
-
-```bash
-bash scripts/test-migrations.sh
-```
-
-Esse teste nao acessa o EKS. Backup e recuperacao do banco do cluster continuam sendo responsabilidades separadas; conferir backups e snapshot final do RDS.
-
-O endpoint EKS atual aceita somente os IPs administrativos configurados no Terraform.
-O runner GitHub precisa de acesso de rede autorizado e da identidade correta no EKS.
-Esses pontos e o deploy real ainda precisam ser validados; testes simulados nao os comprovam.
-
-A preparacao completa e a escolha da conta estao em [Automacao AWS](../infra/aws/AUTOMACAO.md).
-O runner recebe acesso /32 temporario, com tentativa de remocao ao terminar; nao e necessario abrir o endpoint para toda a internet.
+Eles não comprovam as permissões do Academy nem a rede: isso só é verificado no primeiro deploy.

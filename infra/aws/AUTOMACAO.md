@@ -1,5 +1,11 @@
 # Automacao AWS: conta configurada no GitHub
 
+> **Em substituição.** O cluster passa a ser criado por
+> [`infra-oficina-k8s`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-k8s) e o banco por
+> [`infra-oficina-db`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-db). Este código fica
+> aqui só até eles serem validados na AWS e para remover o ambiente antigo. **Não crie um ambiente novo por aqui:** o
+> deploy atual não usa o namespace `oficina`.
+
 A conta definitiva pode ser escolhida depois do merge. As configuracoes nao usam
 IDs pessoais de conta, VPC, sub-redes ou funcoes IAM. A regiao do laboratorio e
 us-east-1. Cada conta tem bucket e estados separados.

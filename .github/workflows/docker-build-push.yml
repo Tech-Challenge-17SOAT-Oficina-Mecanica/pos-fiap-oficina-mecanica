@@ -1,8 +1,14 @@
 name: 03 · 🐳 Docker Build and Deploy
 
+# homolog publica em homologacao; main publica em producao (ADR-004).
 on:
+  push:
+    branches: [homolog, main]
+    paths-ignore: ['docs/**', '**/*.md', 'bruno/**']
   workflow_dispatch:
 
+# Um deploy por vez: os dois ambientes usam o mesmo cluster. O GitHub guarda so uma
+# execucao na fila; se uma for cancelada por outra mais nova, execute-a de novo.
 concurrency:
   group: oficina-aws-${{ vars.AWS_ACCOUNT_ID }}
   cancel-in-progress: false
@@ -17,35 +23,28 @@ env:
   CLUSTER_NAME: ${{ vars.AWS_CLUSTER_NAME || 'oficina-academy' }}
   EXPECTED_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
   SOURCE_SHA: ${{ github.sha }}
-  DEPLOY_REF: ${{ github.ref }}
+  AMBIENTE: ${{ github.ref == 'refs/heads/main' && 'producao' || 'homologacao' }}
 
 jobs:
   build-and-push:
     name: 🐳 Build and Push to ECR
+    # Sem DEPLOY_ENABLED=true, nada acessa a AWS. Outras branches nunca publicam.
+    if: vars.DEPLOY_ENABLED == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/homolog')
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
       - name: Validate configured account
         run: '[[ "$EXPECTED_ACCOUNT_ID" =~ ^[0-9]{12}$ ]] || { echo "Configure a Variable AWS_ACCOUNT_ID com 12 digitos."; exit 1; }'
-      - name: 🔎 Verify CI for selected commit
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for workflow in build.yml deploy-validation.yml; do
-            successful_runs=$(gh api --method GET \
-              "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
-              -f head_sha="$SOURCE_SHA" -f status=success --jq '.workflow_runs | length')
-            if [[ "$successful_runs" -eq 0 ]]; then
-              echo "::error::Wait for $workflow to pass for this commit before retrying."
-              exit 1
-            fi
-          done
-
       - name: 📥 Checkout
         uses: actions/checkout@v6
         with:
           ref: ${{ env.SOURCE_SHA }}
+
+      - name: 🔎 Wait for CI of the same commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/aguardar-ci.sh build.yml deploy-validation.yml
 
       - name: ⚙️ Setup Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -90,8 +89,9 @@ jobs:
           cache-to: type=gha,mode=max,scope=migrations
 
   deploy:
-    name: 🚀 Migrate database and deploy API
+    name: 🚀 Deploy (${{ github.ref == 'refs/heads/main' && 'producao' || 'homologacao' }})
     needs: build-and-push
+    environment: ${{ github.ref == 'refs/heads/main' && 'producao' || 'homologacao' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -108,6 +108,16 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
           aws-region: ${{ env.AWS_REGION }}
+
+      - name: 🔐 Require a different JWT key per environment
+        env:
+          HOMOLOGACAO: ${{ secrets.JWT_SECRET_HOMOLOGACAO }}
+          PRODUCAO: ${{ secrets.JWT_SECRET_PRODUCAO }}
+        run: |
+          if [[ -z "$HOMOLOGACAO" || -z "$PRODUCAO" || "$HOMOLOGACAO" == "$PRODUCAO" ]]; then
+            echo '::error::Configure JWT_SECRET_HOMOLOGACAO e JWT_SECRET_PRODUCAO com valores diferentes. Com a mesma chave, um token de homologacao seria aceito em producao.'
+            exit 1
+          fi
 
       - name: ⚙️ Setup kubectl
         uses: azure/setup-kubectl@v4
@@ -133,6 +143,11 @@ jobs:
 
       - name: 🗃️ Migrate database and deploy API
         shell: bash
+        env:
+          DB_PASSWORD: ${{ secrets.AWS_DB_PASSWORD }}
+          JWT_SECRET: ${{ github.ref == 'refs/heads/main' && secrets.JWT_SECRET_PRODUCAO || secrets.JWT_SECRET_HOMOLOGACAO }}
+          ADMIN_EMAIL: ${{ github.ref == 'refs/heads/main' && secrets.ADMIN_EMAIL || '' }}
+          ADMIN_SENHA: ${{ github.ref == 'refs/heads/main' && secrets.ADMIN_SENHA || '' }}
         run: |
           bash scripts/with-eks-access.sh bash -ec '
             kubectl wait --for=condition=Ready nodes --all --timeout=180s
