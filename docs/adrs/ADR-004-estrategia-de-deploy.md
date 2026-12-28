@@ -55,24 +55,32 @@ Manteremos o **rolling update** para atualizar a API no EKS e adotaremos:
 O caminho de uma mudança é sempre o mesmo:
 
 1. A pessoa cria uma branch de trabalho (`feature/...`) a partir da `homolog`.
-2. Abre uma pull request para a `homolog`. Após a aprovação e o merge, a versão sobe para homologação.
-3. Depois de testar em homologação, abre uma pull request da `homolog` para a `main`. Após a aprovação e o
-   merge, a mesma versão sobe para produção.
+2. Abre uma pull request para a `homolog`. Com o CI aprovado, ela mesma pode fazer o merge, e a versão sobe para
+   homologação.
+3. Depois de testar em homologação, abre uma pull request da `homolog` para a `main`. Após a aprovação de
+   outro integrante e o merge, a mesma versão sobe para produção.
 
-Não há etapa manual depois do merge: **a aprovação da pull request é a autorização para publicar**.
+Não há etapa manual depois do merge: **a aprovação da pull request para a `main` é a autorização para publicar em
+produção**.
 
 ### Regras das branches protegidas
 
-As regras valem para `main` e `homolog` e serão configuradas no GitHub (*branch protection* ou *ruleset*):
+As regras são configuradas no GitHub (*branch protection*):
 
-| Regra | Efeito |
-| --- | --- |
-| **Sem commits diretos** | Nenhum integrante, nem administrador, envia alterações direto para a branch |
-| **Pull request obrigatória** | Toda alteração entra por pull request |
-| **Pelo menos uma aprovação** | Outro integrante precisa revisar e aprovar a pull request |
-| **CI obrigatório** | O merge só é liberado com build, testes e validações aprovados |
-| **Branch atualizada** | A pull request precisa estar atualizada com a branch de destino antes do merge |
-| **Sem *force push* nem exclusão** | O histórico das branches não pode ser reescrito nem apagado |
+| Regra | `homolog` | `main` | Efeito |
+| --- | --- | --- | --- |
+| **Sem commits diretos** | Sim | Sim | Nenhum integrante, nem administrador, envia alterações direto para a branch |
+| **Pull request obrigatória** | Sim | Sim | Toda alteração entra por pull request |
+| **Pelo menos uma aprovação** | Não | Sim | Outro integrante precisa revisar e aprovar a pull request |
+| **CI obrigatório** | Sim | Sim | O merge só é liberado com build, testes e validações aprovados |
+| **Branch atualizada** | Sim | Não | A pull request precisa estar atualizada com a branch de destino antes do merge |
+| **Sem *force push* nem exclusão** | Sim | Sim | O histórico das branches não pode ser reescrito nem apagado |
+
+A `homolog` não exige aprovação para que o time possa testar sem esperar por outra pessoa. A revisão obrigatória
+acontece antes de produção.
+
+A `main` não exige branch atualizada porque as entregas vêm da `homolog`. Com a regra, seria preciso trazer a `main` de
+volta para a `homolog` a cada entrega.
 
 ### Como funciona o rolling update
 
@@ -91,7 +99,7 @@ configuração atual do `deployment.yaml` será mantida:
 ```mermaid
 flowchart TD
     PR[Pull request] --> CI[Build, testes e validações]
-    CI --> M[Aprovação e merge na homolog]
+    CI --> M[Merge na homolog]
     M --> H[Deploy automático em homologação]
     H --> HC{Versão nova saudável?}
     HC -->|não| HR[Rollback automático]
@@ -139,7 +147,8 @@ posterior.
 ### Positivas
 
 - A oficina continua atendendo durante as atualizações.
-- Nenhuma alteração chega a homologação ou produção sem pull request, revisão e CI aprovado.
+- Nenhuma alteração chega a homologação ou produção sem pull request e CI aprovado, e nenhuma chega a produção sem
+  revisão.
 - Cada branch mostra exatamente o que está em cada ambiente, e os problemas podem ser encontrados em homologação.
 - Uma versão que não fica saudável é desfeita sem esperar por alguém do time.
 - Aproveitamos o rolling update, as verificações de saúde e a conferência do CI que o projeto já possui.
