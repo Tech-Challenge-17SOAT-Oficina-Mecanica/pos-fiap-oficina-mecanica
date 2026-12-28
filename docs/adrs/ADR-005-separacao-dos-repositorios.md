@@ -16,8 +16,8 @@ A API, os manifests do Kubernetes, o Terraform do cluster e do banco e as migrat
 Com tudo junto, uma pull request da API podia alterar também o cluster ou o banco. Mudar a infraestrutura exigia passar
 pelas validações da API, e o contrário também.
 
-O Tech Challenge pede repositórios separados para a Lambda, o Kubernetes, o banco e a aplicação. Além de atender ao
-desafio, precisamos:
+O Tech Challenge exige quatro repositórios separados: Lambda, infraestrutura do Kubernetes, infraestrutura do banco e
+aplicação principal. Cada um deve ter CI/CD com deploy automático para a nuvem. Além de atender ao desafio, precisamos:
 
 - alterar o cluster ou o banco sem publicar uma versão nova da API;
 - evitar que uma mudança na API altere a infraestrutura por engano;
@@ -61,8 +61,8 @@ público, e por isso elas rodam dentro do cluster.
 - **Mudança em um só repositório:** segue o fluxo normal da ADR-004.
 - **Mudança em mais de um:** usa o mesmo nome de branch em todos. As validações da API e do banco testam essas branches
   juntas.
-- **Ordem do merge:** `infra-oficina-k8s`, `infra-oficina-db` e `pos-fiap-oficina-mecanica`. A Lambda não depende dessa
-  ordem.
+- **Ordem do merge:** `infra-oficina-k8s`, `infra-oficina-db` e `pos-fiap-oficina-mecanica`. No primeiro
+  deploy, a Lambda vem por último, porque consulta o banco. Depois, segue o próprio ritmo.
 - **Mudança só em manifests ou migrations:** vale a partir do próximo deploy da API, que também pode ser iniciado
   manualmente.
 
@@ -91,6 +91,7 @@ público, e por isso elas rodam dentro do cluster.
 | **Mais de uma pull request por mudança:** um campo novo na API pode exigir outra no banco | Usar o mesmo nome de branch e seguir a ordem do merge |
 | **Versões diferentes entre repositórios:** a API pode chegar a um ambiente antes da migration de que precisa | Fazer o merge do banco primeiro e manter as migrations compatíveis com a versão atual e a nova da API |
 | **Dependência entre pipelines:** a CI e o deploy da API precisam acessar os outros repositórios | Manter os repositórios públicos e interromper o deploy se um deles não puder ser acessado |
+| **Lambda ainda sem deploy:** o repositório tem somente a CI | Incluir o Terraform e o deploy automático junto com o código da função |
 | **Configuração repetida:** as regras de branch e os workflows existem em quatro lugares | Cadastrar secrets e variáveis na organização e manter as mesmas regras em todos |
 | **Ambiente local depende da internet:** o `make setup` baixa as migrations na primeira vez | Guardar a cópia baixada e permitir usar um clone local do `infra-oficina-db` |
 
