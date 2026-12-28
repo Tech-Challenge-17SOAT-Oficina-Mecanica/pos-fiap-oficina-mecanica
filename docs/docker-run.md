@@ -47,6 +47,16 @@ O Docker cria a imagem da API, inicia o PostgreSQL e aguarda o banco ficar sauda
 
 ## Banco com Make
 
+As migrations e os dados de exemplo ficam no repositorio
+[`infra-oficina-db`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-db). O `make` baixa uma copia
+em `.repos/`, na branch de mesmo nome da sua ou na `homolog`. E preciso ter internet na primeira vez.
+
+Para testar uma migration que voce esta escrevendo, aponte para o seu clone:
+
+```bash
+make db-reset DB_DIR=../infra-oficina-db
+```
+
 O `Makefile` organiza a criacao do schema e a carga dos dados iniciais. O Docker Compose nao
 executa a migration ou o seed automaticamente; use os alvos abaixo quando quiser popular o banco.
 

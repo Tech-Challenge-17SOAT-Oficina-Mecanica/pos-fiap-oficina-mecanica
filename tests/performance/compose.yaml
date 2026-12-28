@@ -21,7 +21,7 @@ services:
     environment:
       PGPASSWORD: ${PERF_DB_PASSWORD:?Credencial temporaria obrigatoria}
     volumes:
-      - ../../db:/db:ro
+      - ${DB_DIR:?Pasta com o checkout de infra-oficina-db}/db:/db:ro
     entrypoint: [sh, -ec]
     command:
       - |

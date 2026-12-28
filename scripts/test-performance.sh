@@ -7,6 +7,12 @@ case "$PERF_PROFILE" in smoke|load) ;; *) echo 'Uso: bash scripts/test-performan
 export PERF_DB_PASSWORD PERF_JWT_SECRET PERF_RESULTS_DIR PERF_UID PERF_GID
 PERF_DB_PASSWORD=$(openssl rand -hex 24)
 PERF_JWT_SECRET=$(openssl rand -hex 32)
+if [[ -z "${DB_DIR:-}" ]]; then
+  bash scripts/buscar-repo.sh infra-oficina-db
+  DB_DIR=.repos/infra-oficina-db
+fi
+DB_DIR=$(cd "$DB_DIR" && pwd)
+export DB_DIR
 mkdir -p reports/performance
 PERF_RESULTS_DIR=$(cd reports/performance && pwd)
 PERF_UID=$(id -u)

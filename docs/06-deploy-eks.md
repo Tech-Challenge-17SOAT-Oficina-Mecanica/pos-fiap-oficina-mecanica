@@ -11,16 +11,31 @@ automática após o merge, rolling update e rollback automático.
 ## Ordem entre os repositórios
 
 1. [`infra-oficina-k8s`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-k8s): cluster, ECR e namespaces.
-2. [`infra-oficina-db`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-db): RDS PostgreSQL 16.
-3. Este repositório: configuração, bancos, migrations, dados iniciais e API.
+2. [`infra-oficina-db`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-db): RDS PostgreSQL 16, migrations e dados iniciais.
+3. Este repositório: API. O deploy também cria os bancos e aplica as migrations.
 4. [`app-lambda-oficina-auth`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/app-lambda-oficina-auth): autenticação por CPF.
+
+## O que fica em cada repositório
+
+| Repositório | Conteúdo |
+| --- | --- |
+| Este | Código da API e o workflow que publica as imagens |
+| `infra-oficina-k8s` | Cluster, namespaces, manifestos (`k8s/`), script de deploy e ambiente local com Kind |
+| `infra-oficina-db` | Instância do banco, migrations e dados iniciais |
+
+Na hora de publicar, o workflow daqui baixa os dois repositórios de infraestrutura na branch do mesmo ambiente: `homolog`
+usa `homolog`, e `main` usa `main`. Uma mudança só em manifestos ou migrations vale a partir do próximo deploy da API;
+para aplicá-la logo, use **Run workflow**.
+
+Quando uma mudança depende de mais de um repositório, use o **mesmo nome de branch** em todos: a validação das pull
+requests testa as branches juntas. Faça o merge nesta ordem: `infra-oficina-k8s`, `infra-oficina-db` e este repositório.
 
 ## Fluxo
 
 O workflow `docker-build-push.yml` roda no push para `homolog` ou `main`, ou por **Run workflow** nessas branches:
 
 1. Espera `build.yml` e `deploy-validation.yml` passarem para o **mesmo commit**.
-2. Publica no ECR a imagem da API (`<commit>`) e a do Flyway (`<commit>-migrations`).
+2. Publica no ECR a imagem da API (`<commit>`) e a do Flyway (`migrations-<commit do infra-oficina-db>`).
 3. Cria ou atualiza o Secret e o ConfigMap do ambiente, com o endereço do RDS.
 4. Cria o banco do ambiente, se ele ainda não existir.
 5. Executa as migrations com Flyway.
@@ -33,7 +48,9 @@ versão que estava no ar e marca o deploy como falho.
 > O rollback **não desfaz migrations** nem mudanças no Secret e no ConfigMap. Toda migration deve funcionar com a
 > versão atual e com a nova.
 
-Mudanças apenas em documentação não disparam o deploy. Um commit que já não é o último da branch é ignorado.
+Mudanças apenas em documentação não disparam o deploy. Se já houver código mais novo na branch, o deploy antigo é
+ignorado com um aviso, porque o mais novo tem o próprio deploy. Os ambientes publicam um por vez, sem cancelar um ao
+outro.
 
 ## Configuração no GitHub
 
@@ -54,7 +71,7 @@ chave, um token gerado lá seria aceito em produção. A pipeline recusa chaves 
 
 ## Dados iniciais
 
-- **Homologação** recebe `db/seeds`, com a conta `mecanico@oficina.local` e os cenários de teste.
+- **Homologação** recebe os dados de exemplo, com a conta `mecanico@oficina.local` e os cenários de teste.
 - **Produção** recebe somente um administrador, com os Secrets acima, e as categorias do estoque, que não têm cadastro
   pela API. O administrador cria os demais usuários.
 
@@ -79,10 +96,9 @@ já aplicado: crie uma versão nova. O Flyway roda dentro do cluster, com TLS ve
 
 ## Testes sem AWS
 
-```bash
-bash scripts/test-deploy-eks.sh        # ordem, segredos e rollback, com comandos simulados
-bash scripts/test-migrations.sh        # Flyway em um PostgreSQL descartável (Docker)
-bash scripts/test-dados-iniciais.sh    # bancos e dados iniciais (Docker)
-```
+| O que é testado | Onde |
+| --- | --- |
+| Ordem das etapas, segredos, fila e rollback | `scripts/test-deploy-eks.sh`, no `infra-oficina-k8s` |
+| Migrations e dados iniciais | `scripts/test-migrations.sh` e `test-dados-iniciais.sh`, no `infra-oficina-db` |
 
 Eles não comprovam as permissões do Academy nem a rede: isso só é verificado no primeiro deploy.

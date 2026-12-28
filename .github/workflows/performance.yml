@@ -5,26 +5,26 @@ on:
     paths:
       - 'cmd/**'
       - 'internal/**'
-      - 'db/**'
       - 'go.mod'
       - 'go.sum'
       - 'Dockerfile'
       - '.dockerignore'
       - 'tests/performance/**'
       - 'scripts/test-performance.sh'
+      - 'scripts/buscar-repo.sh'
       - '.github/workflows/performance.yml'
   push:
     branches: [homolog, main]
     paths:
       - 'cmd/**'
       - 'internal/**'
-      - 'db/**'
       - 'go.mod'
       - 'go.sum'
       - 'Dockerfile'
       - '.dockerignore'
       - 'tests/performance/**'
       - 'scripts/test-performance.sh'
+      - 'scripts/buscar-repo.sh'
       - '.github/workflows/performance.yml'
   workflow_dispatch:
     inputs:
