@@ -362,6 +362,9 @@ está desativado e não aparece no fluxo ativo da imagem.
 **O merge na `homolog` publica em homologação, e o merge na `main` publica em produção**, desde que a
 variable `DEPLOY_ENABLED` seja `true`. PR nunca faz deploy. A imagem acima ainda mostra o fluxo manual anterior.
 
+Os outros repositórios da organização podem chamar os workflows de Go e
+Terraform seguindo o [guia de CI reutilizável](docs/09-ci-reutilizavel.md).
+
 Para instalar em uma conta nova, configure as variables e os secrets e siga a ordem:
 `infra-oficina-k8s`, `infra-oficina-db`, este repositório e `app-lambda-oficina-auth`.
 O passo a passo está no [guia de deploy](docs/06-deploy-eks.md).
