@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Executa em um PostgreSQL descartavel os mesmos scripts usados pelo deploy em k8s/aws/banco.
+# Executa em um PostgreSQL descartavel os scripts que o deploy usa para criar o banco e incluir os
+# dados iniciais. Eles ficam em infra-oficina-k8s: K8S_DIR aponta para o checkout desse repositorio.
 set -euo pipefail
+K8S_DIR=$(cd "${K8S_DIR:-../infra-oficina-k8s}" && pwd)
 container="oficina-dados-iniciais-$$"
 trap 'docker rm -f "$container" > /dev/null 2>&1 || true' EXIT
 senha=senha-de-teste-123
 docker run -d --name "$container" -e POSTGRES_USER=oficina -e POSTGRES_PASSWORD=teste \
   -e DB_HOST=127.0.0.1 -e DB_PORT=5432 -e DB_USER=oficina -e DB_PASSWORD=teste -e DB_SSLMODE=disable \
-  -v "$PWD/k8s/aws/banco:/banco:ro" -v "$PWD/db:/db:ro" postgres:16-alpine > /dev/null
+  -v "$K8S_DIR/k8s/aws/banco:/banco:ro" -v "$PWD/db:/db:ro" postgres:16-alpine > /dev/null
 for ((i = 0; i < 30; i++)); do
   if docker exec "$container" pg_isready -q -h 127.0.0.1 -U oficina; then break; fi
   sleep 1

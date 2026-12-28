@@ -4,13 +4,14 @@ name: 03 · 🐳 Docker Build and Deploy
 on:
   push:
     branches: [homolog, main]
+    # Os mesmos caminhos estao em scripts/deploy-eks.sh, no infra-oficina-k8s.
     paths-ignore: ['docs/**', '**/*.md', 'bruno/**']
   workflow_dispatch:
 
-# Um deploy por vez: os dois ambientes usam o mesmo cluster. O GitHub guarda so uma
-# execucao na fila; se uma for cancelada por outra mais nova, execute-a de novo.
+# Uma fila por branch, para um ambiente nunca cancelar o deploy do outro. Como os dois usam
+# o mesmo cluster, scripts/aguardar-vez.sh faz um esperar o outro antes de publicar.
 concurrency:
-  group: oficina-aws-${{ vars.AWS_ACCOUNT_ID }}
+  group: oficina-deploy-${{ github.ref_name }}
   cancel-in-progress: false
 
 permissions:
@@ -93,13 +94,29 @@ jobs:
     needs: build-and-push
     environment: ${{ github.ref == 'refs/heads/main' && 'producao' || 'homologacao' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 110
 
     steps:
+      # Manifestos e script de deploy ficam em infra-oficina-k8s, na branch do mesmo ambiente.
+      - name: 📥 Checkout infra-oficina-k8s
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ github.repository_owner }}/infra-oficina-k8s
+          ref: ${{ github.ref_name }}
+          persist-credentials: false
+
       - name: 📥 Checkout published source
         uses: actions/checkout@v6
         with:
           ref: ${{ env.SOURCE_SHA }}
+          path: api
+
+      - name: 🚦 Wait for the other environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "infra-oficina-k8s: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          bash scripts/aguardar-vez.sh docker-build-push.yml
 
       - name: 🔑 Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -144,6 +161,7 @@ jobs:
       - name: 🗃️ Migrate database and deploy API
         shell: bash
         env:
+          API_DIR: api
           DB_PASSWORD: ${{ secrets.AWS_DB_PASSWORD }}
           JWT_SECRET: ${{ github.ref == 'refs/heads/main' && secrets.JWT_SECRET_PRODUCAO || secrets.JWT_SECRET_HOMOLOGACAO }}
           ADMIN_EMAIL: ${{ github.ref == 'refs/heads/main' && secrets.ADMIN_EMAIL || '' }}

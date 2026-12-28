@@ -100,8 +100,8 @@ não remove containers ou dados do ambiente principal.
 
 Este workflow mede os fluxos HTTP com uma instância da API. Não instala Kubernetes,
 não escala pods e não valida alta disponibilidade nem capacidade de produção.
-O teste `k8s/tests/carga-k6.yaml` continua disponível para observar o HPA em um
-cluster, conforme [documentação Kubernetes](05-kubernetes.md).
+O teste `k8s/tests/carga-k6.yaml`, do repositório `infra-oficina-k8s`, continua disponível para observar o HPA em um
+cluster, conforme [documentação Kubernetes](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-k8s/blob/homolog/docs/kubernetes.md).
 
 Referências: [thresholds do k6](https://grafana.com/docs/k6/latest/using-k6/thresholds/)
 e [resumos personalizados](https://grafana.com/docs/k6/latest/results-output/end-of-test/custom-summary/).

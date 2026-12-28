@@ -202,7 +202,7 @@ listagens de peça e insumo passaram a devolver `version`.
 | [`insumos/`](insumos/) | Contexto de Insumos: um arquivo por tarefa, mais o resumo e os pontos em aberto |
 | [`02-decisoes-arquiteturais.md`](02-decisoes-arquiteturais.md) | Decisões pendentes, com opções e recomendação, para discussão em equipe |
 | [`03-endpoints.md`](03-endpoints.md) | Catálogo de todas as rotas da API, com método, caminho, escopo e documento de origem |
-| [`05-kubernetes.md`](05-kubernetes.md) | Documentação Kubernetes: recursos, configuração e execução |
+| [Kubernetes](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/infra-oficina-k8s/blob/homolog/docs/kubernetes.md) | Recursos, configuração e execução, no repositório `infra-oficina-k8s` |
 | [`06-clean-code.md`](06-clean-code.md) | Clean Code: nomes claros, simplicidade, coesão e validação |
 | [`07-clean-architecture.md`](07-clean-architecture.md) | Clean Architecture: camadas, contratos, adaptadores e testes de dependências |
 | `<contexto>/00-resumo.md` | O que o contexto cobre: tarefas, rotas, tipos e convenções em vigor |

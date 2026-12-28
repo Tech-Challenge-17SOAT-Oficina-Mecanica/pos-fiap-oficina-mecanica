@@ -15,6 +15,21 @@ automática após o merge, rolling update e rollback automático.
 3. Este repositório: configuração, bancos, migrations, dados iniciais e API.
 4. [`app-lambda-oficina-auth`](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/app-lambda-oficina-auth): autenticação por CPF.
 
+## O que fica em cada repositório
+
+| Repositório | Conteúdo |
+| --- | --- |
+| Este | Código da API, migrations, dados de exemplo e o workflow que publica as imagens |
+| `infra-oficina-k8s` | Cluster, namespaces, manifestos (`k8s/`), script de deploy e ambiente local com Kind |
+| `infra-oficina-db` | Instância do banco |
+
+Na hora de publicar, o workflow daqui baixa o `infra-oficina-k8s` na branch do mesmo ambiente: `homolog` usa `homolog`, e
+`main` usa `main`. Uma mudança só nos manifestos vale a partir do próximo deploy da API; para aplicá-la logo, use
+**Run workflow**.
+
+Quando uma mudança depende dos dois repositórios, use o **mesmo nome de branch** em ambos: a validação da pull request
+daqui testa com a branch de lá. Faça o merge primeiro no `infra-oficina-k8s`.
+
 ## Fluxo
 
 O workflow `docker-build-push.yml` roda no push para `homolog` ou `main`, ou por **Run workflow** nessas branches:
@@ -33,7 +48,9 @@ versão que estava no ar e marca o deploy como falho.
 > O rollback **não desfaz migrations** nem mudanças no Secret e no ConfigMap. Toda migration deve funcionar com a
 > versão atual e com a nova.
 
-Mudanças apenas em documentação não disparam o deploy. Um commit que já não é o último da branch é ignorado.
+Mudanças apenas em documentação não disparam o deploy. Se já houver código mais novo na branch, o deploy antigo é
+ignorado com um aviso, porque o mais novo tem o próprio deploy. Os ambientes publicam um por vez, sem cancelar um ao
+outro.
 
 ## Configuração no GitHub
 
@@ -80,9 +97,10 @@ já aplicado: crie uma versão nova. O Flyway roda dentro do cluster, com TLS ve
 ## Testes sem AWS
 
 ```bash
-bash scripts/test-deploy-eks.sh        # ordem, segredos e rollback, com comandos simulados
 bash scripts/test-migrations.sh        # Flyway em um PostgreSQL descartável (Docker)
-bash scripts/test-dados-iniciais.sh    # bancos e dados iniciais (Docker)
+K8S_DIR=../infra-oficina-k8s bash scripts/test-dados-iniciais.sh    # bancos e dados iniciais (Docker)
 ```
+
+A ordem das etapas, os segredos e o rollback são testados no `infra-oficina-k8s`.
 
 Eles não comprovam as permissões do Academy nem a rede: isso só é verificado no primeiro deploy.

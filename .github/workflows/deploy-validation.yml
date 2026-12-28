@@ -10,55 +10,45 @@ permissions:
 
 jobs:
   validate:
-    name: 🔎 Validate manifests and migrations
+    name: 🔎 Validate migrations and deploy data
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: 📥 Checkout
         uses: actions/checkout@v6
 
-      - name: ⚙️ Setup kubectl
-        uses: azure/setup-kubectl@v4
-        with:
-          version: v1.35.0
-
-      - name: 🔎 Validate workflows
-        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7 -shellcheck= -pyflakes=
-
-      - name: 🔎 Render and validate manifests
-        shell: bash
+      - name: 🔎 Validate workflows and scripts
         run: |
-          bash -n scripts/*.sh
-          bash scripts/test-deploy-eks.sh
-          bash scripts/test-prepare-aws-state.sh
-          bash scripts/test-aws-automation.sh
-          pwsh -NoProfile -File scripts/test-k8s-overlays.ps1
-          kubectl kustomize k8s/local > local-rendered.yaml
-          kubectl kustomize k8s/aws/homologacao > homologacao-rendered.yaml
-          kubectl kustomize k8s/aws/producao > producao-rendered.yaml
-          sed 's/ETAPA/criar-banco/g' k8s/aws/banco/job.yaml > banco-rendered.yaml
-          kubectl kustomize k8s/local/migrations > local-migrations-rendered.yaml
-          kubectl kustomize k8s/aws/migrations > migrations-rendered.yaml
-          docker run --rm -v "$PWD:/repo:ro" ghcr.io/yannh/kubeconform:v0.7.0 \
-            -strict -summary /repo/local-rendered.yaml /repo/homologacao-rendered.yaml /repo/producao-rendered.yaml /repo/banco-rendered.yaml /repo/local-migrations-rendered.yaml /repo/migrations-rendered.yaml
+          docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.7 -shellcheck= -pyflakes=
+          for script in scripts/*.sh; do bash -n "$script"; done
+
+      # Uma mudanca que depende dos dois repositorios usa o mesmo nome de branch em ambos.
+      # Sem ela, vale a branch de destino. O deploy usa sempre homolog ou main.
+      - name: 🔎 Choose infra-oficina-k8s branch
+        id: k8s
+        env:
+          ORIGEM: ${{ github.head_ref || github.ref_name }}
+          DESTINO: ${{ github.base_ref || github.ref_name }}
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY_OWNER/infra-oficina-k8s"
+          ref=homolog
+          if [[ "$DESTINO" == main ]]; then ref=main; fi
+          if [[ "$ORIGEM" != homolog ]] && git ls-remote --exit-code "$url" "refs/heads/$ORIGEM" > /dev/null; then ref=$ORIGEM; fi
+          echo "Branch usada: $ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - name: 📥 Checkout infra-oficina-k8s
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ github.repository_owner }}/infra-oficina-k8s
+          ref: ${{ steps.k8s.outputs.ref }}
+          path: infra-k8s
+          persist-credentials: false
 
       - name: 🗃️ Test migrations in disposable PostgreSQL
         run: bash scripts/test-migrations.sh
 
       - name: 🌱 Test database creation and initial data
+        env:
+          K8S_DIR: infra-k8s
         run: bash scripts/test-dados-iniciais.sh
-
-  terraform:
-    name: Terraform (${{ matrix.directory }})
-    strategy:
-      fail-fast: false
-      matrix:
-        directory:
-          - infra/local/cluster
-          - infra/local/platform
-          - infra/aws/cluster
-          - infra/aws/platform
-          - infra/aws/state
-    uses: ./.github/workflows/terraform-ci.yml
-    with:
-      directory: ${{ matrix.directory }}
