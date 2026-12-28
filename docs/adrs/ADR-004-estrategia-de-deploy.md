@@ -79,7 +79,7 @@ As regras são configuradas no GitHub (*branch protection*):
 A `homolog` não exige aprovação para que o time possa testar sem esperar por outra pessoa. A revisão obrigatória
 acontece antes de produção.
 
-A `main` não exige branch atualizada porque recebe somente a `homolog`. Com a regra, seria preciso trazer a `main` de
+A `main` não exige branch atualizada porque as entregas vêm da `homolog`. Com a regra, seria preciso trazer a `main` de
 volta para a `homolog` a cada entrega.
 
 ### Como funciona o rolling update
