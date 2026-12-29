@@ -59,7 +59,11 @@ A coleta será definida por componente. A proposta inicial combina instrumentaç
 ```mermaid
 flowchart LR
     API["API Go"] -->|OTLP| NR["New Relic"]
-    KONG["Kong Gateway"] -->|OpenTelemetry| NR
+    KONG["Kong — plugin Prometheus"]
+    COL["OpenTelemetry Collector"] -->|Consulta /metrics de cada pod| KONG
+    KONG -->|Retorna métricas| COL
+    COL -->|OTLP/HTTP com TLS| NR
+    KONG -.->|Tracing OpenTelemetry, configuração própria| NR
     LAMBDA["Lambda Go"] --> EXT["Extensão New Relic"]
     EXT -->|HTTPS| NR
     K8S["Nós, Pods e containers"] --> KI["Integração Kubernetes"]
@@ -82,7 +86,8 @@ O login Kong → Lambda → RDS e a consulta Kong → API → RDS são requisiç
 | Componente | Estratégia proposta | Dados esperados |
 |---|---|---|
 | API Go | OpenTelemetry com exportação OTLP | Requisições, erros, duração, chamadas externas e operações de banco. |
-| Kong | Plugin OpenTelemetry compatível com a versão instalada | Spans do gateway e propagação de contexto. Métricas e logs terão configuração própria. |
+| Kong — métricas | Plugin Prometheus expõe `/metrics`, coletado pelo receiver Prometheus do OpenTelemetry Collector e exportado por OTLP/HTTP com TLS | Volume, erros e histogramas de latência, conforme catálogo da PR #94. |
+| Kong — tracing | Plugin OpenTelemetry compatível com a versão instalada, com destino de exportação a validar | Spans do gateway e propagação de contexto. Logs seguem a configuração de coleta de workloads. |
 | Lambda Go (`provided.al2023`) | Extensão New Relic compatível com o runtime, com envio direto HTTPS | Logs, resultado, duração e traces instrumentados. Validar separadamente a cobertura de métricas da plataforma, como throttling. |
 | Kubernetes | Integração Kubernetes do New Relic | CPU, memória, estado dos workloads, reinícios, eventos e logs selecionados. |
 | Amazon RDS PostgreSQL 16 | Integração AWS com métricas do CloudWatch no namespace `AWS/RDS` | CPU, memória disponível, conexões, armazenamento livre, latência e IOPS da instância, conforme disponibilidade da integração. |
@@ -91,6 +96,14 @@ O login Kong → Lambda → RDS e a consulta Kong → API → RDS são requisiç
 O New Relic oferece integração AWS por CloudWatch Metric Streams e por consulta periódica às APIs. A escolha será validada conforme permissões, custo e disponibilidade no AWS Academy. A documentação recomenda Metric Streams para as métricas compatíveis. [Integração AWS](https://docs.newrelic.com/docs/infrastructure/amazon-integrations/get-started/introduction-aws-integrations/).
 
 A integração Kubernetes disponibiliza componentes para coleta de infraestrutura, eventos, logs e métricas Prometheus. A instalação deverá selecionar os componentes necessários para o escopo aprovado. [Integração Kubernetes](https://docs.newrelic.com/install/kubernetes/).
+
+### Métricas do Kong — alinhamento com a PR #94
+
+Adotar o fluxo plugin Prometheus → OpenTelemetry Collector → New Relic da [PR #94](https://github.com/Tech-Challenge-17SOAT-Oficina-Mecanica/pos-fiap-oficina-mecanica/pull/94). O Collector consulta `/metrics` de cada pod e envia as métricas ao New Relic por OTLP/HTTP com TLS e credencial de ingestão armazenada em Secret.
+
+Descobrir todas as réplicas e atribuir cada alvo a uma única coleta, inclusive durante rollout e escala. Manter `/metrics` e a Admin API em acesso interno. Escolher entre reaproveitar a coleta existente e um Collector dedicado antes da instalação. Definir limites de recursos, retentativas, dimensões e volume de ingestão.
+
+As tarefas KOT-01 a KOT-09 da PR #94 detalham a entrega das métricas, dashboard e alertas do gateway. O plano OBS referencia essas tarefas para coordenar a implementação. A validação de tracing verificará separadamente spans, contexto W3C e correlação de logs.
 
 ### 6.1 Aplicação e correlação
 

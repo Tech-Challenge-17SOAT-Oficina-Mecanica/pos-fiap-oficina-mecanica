@@ -22,6 +22,7 @@ Plano vinculado à [RFC de integração New Relic](integracao-new-relic.md). Tod
 | OBS-09 | Configurar coleta Kubernetes | infra-oficina-k8s | OBS-04 | CPU, memória, estado, reinícios e eventos coletados com limites de recursos. |
 | OBS-10 | Encaminhar logs de workloads | infra-oficina-k8s | OBS-05 e OBS-09 | Fontes selecionadas, filtros e identificação de ambiente validados. |
 | OBS-11 | Instrumentar Kong e propagação | infra-oficina-k8s e principal | OBS-03 a OBS-06 | Versão compatível, logs correlacionados e contexto W3C propagado à API e ao evento Lambda. |
+| OBS-11M | Integrar métricas do Kong conforme PR #94 | infra-oficina-k8s e plataforma | OBS-03, OBS-04 e implantação do Kong | KOT-01 a KOT-05 validadas. Plugin Prometheus consultado pelo Collector por pod, uma coleta por alvo, `/metrics` interno e envio OTLP/HTTP com TLS ao New Relic. |
 | OBS-12 | Integrar observabilidade da Lambda | app-lambda-oficina-auth | OBS-01, OBS-03 a OBS-05 e OBS-11 | Logs e traces enviados diretamente ao New Relic por extensão compatível, com saída HTTPS validada e cobertura de métricas de plataforma documentada. Campo CPF ausente. |
 | OBS-13 | Integrar métricas do RDS PostgreSQL 16 | infra-oficina-db e plataforma | OBS-03 e OBS-04 | Instância e ambiente identificados, com CPU, memória disponível, conexões, armazenamento livre, latência e IOPS coletados via CloudWatch conforme suporte. |
 | OBS-14 | Configurar monitor externo | Plataforma e infra-oficina-k8s | OBS-04 e entrada HTTPS do Kong | Monitor GET /health com frequência, localização, timeout e alerta aprovados. Falha e recuperação demonstradas. |
@@ -39,6 +40,18 @@ Plano vinculado à [RFC de integração New Relic](integracao-new-relic.md). Tod
 | OBS-21 | Documentar operação e rollback | Cada repositório | OBS-18 a OBS-20 | Configuração, diagnóstico, rotação de credenciais e desativação reproduzíveis. Evidências anexadas. |
 
 ## Sequência de entrega
+
+### Coordenação com as tarefas da PR #94
+
+| Plano geral | Tarefas da PR #94 | Coordenação |
+|---|---|---|
+| OBS-03 e OBS-11M | KOT-01 a KOT-05 | Definir um caminho de coleta, habilitar o plugin, descobrir os pods e validar exportação, dimensões e unidades. |
+| OBS-16 | KOT-06 | Incorporar o dashboard do gateway à visão técnica. |
+| OBS-18 | KOT-07 | Compartilhar regras e destinatários dos alertas do gateway. |
+| OBS-19 e OBS-20 | KOT-08 | Reaproveitar evidências de múltiplas réplicas, carga, interrupções e impacto. |
+| OBS-21 | KOT-09 | Integrar documentação, promoção e rollback da coleta. |
+
+A OBS-11 cobre tracing e propagação. A OBS-11M coordena a entrega de métricas descrita pela PR #94. As evidências de uma coleta são compartilhadas entre os planos.
 
 1. Resolver decisões e preparar o acesso, OBS-01 a OBS-05.
 2. Validar uma rota da API até o New Relic, OBS-06, e expandir a coleta.
