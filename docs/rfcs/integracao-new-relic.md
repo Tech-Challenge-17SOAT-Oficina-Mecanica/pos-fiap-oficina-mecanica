@@ -34,7 +34,7 @@ Implementar a integração dos componentes da oficina com o New Relic para dispo
 | `pos-fiap-oficina-mecanica` | Instrumentação da API Go, logs estruturados, propagação de contexto e indicadores de negócio. |
 | `app-lambda-oficina-auth` | Instrumentação da autenticação e coleta de duração, erros e traces das execuções. |
 | `infra-oficina-k8s` | Configuração da coleta no cluster, instalação dos componentes necessários e referências aos Secrets. Instalação e configuração de coleta do Kong. As rotas e regras de acesso pertencem ao repositório da API, conforme a PR #90. |
-| `infra-oficina-db` | Configuração da observabilidade do Aurora e permissões necessárias à integração com a AWS, conforme a divisão de infraestrutura aprovada. |
+| `infra-oficina-db` | Configuração da observabilidade do RDS e permissões necessárias à integração com a AWS, conforme a divisão de infraestrutura aprovada. |
 
 A instalação do Kong pertence a `infra-oficina-k8s`, conforme a PR #90. O responsável pela integração compartilhada entre AWS e New Relic deverá ser confirmado antes da implementação.
 
@@ -46,7 +46,7 @@ A implementação deverá abranger:
 - Kong Gateway como entrada da API, conforme a ADR-002.
 - Lambda de autenticação.
 - Nós, Pods e containers do cluster.
-- Amazon Aurora PostgreSQL Serverless v2, conforme a ADR-001.
+- Amazon RDS com PostgreSQL 16, conforme a ADR-001.
 - Dashboards e alertas iniciais.
 - Documentação de configuração, validação e desativação.
 
@@ -64,7 +64,7 @@ flowchart LR
     EXT -->|HTTPS| NR
     K8S["Nós, Pods e containers"] --> KI["Integração Kubernetes"]
     KI --> NR
-    DB["Aurora PostgreSQL Serverless v2"] --> CW["CloudWatch"]
+    DB["Amazon RDS PostgreSQL 16"] --> CW["CloudWatch"]
     CW --> AWSI["Integração AWS"]
     AWSI --> NR
     NR --> DASH["Dashboards técnicos e de negócio"]
@@ -75,7 +75,7 @@ flowchart LR
 
 A existência de um trace único dependerá da propagação de contexto entre os componentes que efetivamente participarem da requisição.
 
-O login Kong → Lambda → Aurora e a consulta Kong → API → Aurora são requisições distintas, com traces próprios. A emissão de um JWT não transfere o trace do login para consultas posteriores.
+O login Kong → Lambda → RDS e a consulta Kong → API → RDS são requisições distintas, com traces próprios. A emissão de um JWT não transfere o trace do login para consultas posteriores.
 
 ## 6. Estratégia de coleta
 
@@ -85,7 +85,7 @@ O login Kong → Lambda → Aurora e a consulta Kong → API → Aurora são req
 | Kong | Plugin OpenTelemetry compatível com a versão instalada | Spans do gateway e propagação de contexto. Métricas e logs terão configuração própria. |
 | Lambda Go (`provided.al2023`) | Extensão New Relic compatível com o runtime, com envio direto HTTPS | Logs, resultado, duração e traces instrumentados. Validar separadamente a cobertura de métricas da plataforma, como throttling. |
 | Kubernetes | Integração Kubernetes do New Relic | CPU, memória, estado dos workloads, reinícios, eventos e logs selecionados. |
-| Aurora PostgreSQL Serverless v2 | Integração AWS com métricas do CloudWatch no namespace `AWS/RDS` | Capacidade em ACUs, utilização, CPU, conexões, armazenamento e latência, conforme disponibilidade por cluster e instância. |
+| Amazon RDS PostgreSQL 16 | Integração AWS com métricas do CloudWatch no namespace `AWS/RDS` | CPU, memória disponível, conexões, armazenamento livre, latência e IOPS da instância, conforme disponibilidade da integração. |
 | Indicadores de negócio | Instrumentação explícita na aplicação | OS criadas, transições de status e falhas dos fluxos selecionados. |
 
 O New Relic oferece integração AWS por CloudWatch Metric Streams e por consulta periódica às APIs. A escolha será validada conforme permissões, custo e disponibilidade no AWS Academy. A documentação recomenda Metric Streams para as métricas compatíveis. [Integração AWS](https://docs.newrelic.com/docs/infrastructure/amazon-integrations/get-started/introduction-aws-integrations/).
@@ -98,7 +98,7 @@ A API deverá propagar o contexto W3C Trace Context nas chamadas suportadas entr
 
 O `X-Correlation-ID` proposto na PR #90 deverá ser propagado e registrado como `correlationId`, junto com `trace_id` e `span_id` quando disponíveis. A correlação de logs e o relacionamento entre spans precisam de validações separadas. Na invocação pelo plugin `aws-lambda`, validar o transporte de `traceparent` e `tracestate` no evento e sua extração pela função.
 
-A Lambda enviará logs e traces diretamente ao New Relic por extensão compatível com Go e provided.al2023. A implementação deverá validar compatibilidade, filtragem, falhas de exportação, saída HTTPS da rede privada e seus custos. Esse caminho altera a proposta da PR #91 e exige alinhamento conjunto. CloudWatch permanece como fonte das métricas do Aurora. A cobertura de métricas da plataforma Lambda, como throttling, deverá ser validada separadamente. [Extensão New Relic](https://github.com/newrelic/newrelic-lambda-extension).
+A Lambda enviará logs e traces diretamente ao New Relic por extensão compatível com Go e provided.al2023. A implementação deverá validar compatibilidade, filtragem, falhas de exportação, saída HTTPS da rede privada e seus custos. Esse caminho altera a proposta da PR #91 e exige alinhamento conjunto. CloudWatch permanece como fonte das métricas do RDS. A cobertura de métricas da plataforma Lambda, como throttling, deverá ser validada separadamente. [Extensão New Relic](https://github.com/newrelic/newrelic-lambda-extension).
 
 Os spans deverão representar operações relevantes, como recebimento de requisição, execução de caso de uso, acesso ao banco e chamada externa. As rotas serão identificadas por seu padrão, como `/ordens-servico/{osId}`, evitando criar uma dimensão diferente para cada identificador.
 
@@ -121,13 +121,13 @@ Os nomes finais dos atributos deverão seguir as convenções da instrumentaçã
 A observabilidade do banco terá duas perspectivas:
 
 - A instrumentação da API medirá a duração e os erros das operações realizadas pela aplicação.
-- A integração AWS acompanhará o cluster Aurora PostgreSQL Serverless v2 e suas instâncias, identificando writer e readers quando existentes.
+- A integração AWS acompanhará a instância Amazon RDS PostgreSQL 16 de cada ambiente, conforme a configuração aprovada na ADR-001.
 
 O monitoramento de consultas internas e estatísticas detalhadas do PostgreSQL será avaliado separadamente caso as métricas iniciais sejam insuficientes.
 
-Coletar métricas com as dimensões `DBClusterIdentifier` e `DBInstanceIdentifier` aplicáveis. Para Serverless v2, acompanhar `ServerlessDatabaseCapacity` e `ACUUtilization` nas instâncias e `VolumeBytesUsed` no cluster, além de CPU, conexões e latência disponíveis. Comparar a capacidade observada com os limites mínimo e máximo configurados. [Métricas Aurora](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.AuroraMonitoring.Metrics.html).
+Identificar as métricas pela dimensão `DBInstanceIdentifier`, associando a instância ao ambiente. Acompanhar `CPUUtilization`, `FreeableMemory`, `DatabaseConnections`, `FreeStorageSpace`, `ReadLatency`, `WriteLatency`, `ReadIOPS` e `WriteIOPS`, conforme disponibilidade na integração. Definir alertas em relação à capacidade provisionada da instância. [Métricas do Amazon RDS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html).
 
-Separar o ambiente pela associação explícita entre serviço e banco. Quando houver readers, distinguir atraso de replicação e operações atendidas por writer ou reader. A coleta deverá confirmar a disponibilidade de cada métrica no modo e na versão do Aurora utilizados.
+Separar o ambiente pela associação explícita entre serviço e instância de banco. A ADR-001 define capacidade fixa e Single-AZ. A coleta deverá confirmar a disponibilidade das métricas na classe e versão utilizadas.
 
 ## 7. Indicadores técnicos
 
@@ -140,7 +140,7 @@ Separar o ambiente pela associação explícita entre serviço e banco. Quando h
 | CPU e memória | Acompanhar consumo e saturação dos workloads. |
 | Reinícios e réplicas indisponíveis | Identificar instabilidade da aplicação. |
 | Duração, erros e throttling da Lambda | Acompanhar a execução da autenticação. |
-| Conexões e armazenamento do Aurora | Identificar pressão de recursos no banco. |
+| Conexões e armazenamento do RDS | Identificar pressão de recursos no banco. |
 
 Erros de autenticação esperados, como credenciais inválidas, deverão ser diferenciados de falhas técnicas.
 
@@ -169,7 +169,7 @@ Deverá apresentar:
 - Volume, erros e latência por rota.
 - Traces de requisições com falha ou lentidão.
 - Consumo e estado dos workloads.
-- Indicadores da Lambda e do Aurora.
+- Indicadores da Lambda e do RDS.
 
 ### Dashboard da oficina
 
@@ -191,7 +191,7 @@ Cada painel deverá indicar ambiente, período, unidade e definição do indicad
 | Degradação sustentada de latência | Notificar após comparação com o limite aprovado. |
 | Réplicas indisponíveis ou reinícios recorrentes | Notificar com identificação do workload. |
 | Falhas ou throttling da Lambda | Notificar o responsável pela autenticação. |
-| Pressão de conexões ou armazenamento do Aurora | Notificar o responsável pelo banco. |
+| Pressão de conexões ou armazenamento do RDS | Notificar o responsável pelo banco. |
 | Ausência inesperada de telemetria | Investigar interrupção de coleta ou do serviço. |
 
 E-mail será o canal inicial. Slack ficará como integração opcional.
@@ -237,7 +237,7 @@ Amostragem de traces, frequência de coleta e volume de logs serão configuráve
 | 2. API | Instrumentar uma rota e validar logs, métricas e traces. |
 | 3. Kubernetes | Instalar e validar a coleta de workloads e logs selecionados. |
 | 4. Autenticação e gateway | Instrumentar a Lambda e o Kong, conforme a arquitetura adotada, e validar propagação de contexto. |
-| 5. Banco | Habilitar a coleta de métricas do Aurora pela integração AWS escolhida. |
+| 5. Banco | Habilitar a coleta de métricas do RDS pela integração AWS escolhida. |
 | 6. Negócio | Implementar e reconciliar os indicadores de OS. |
 | 7. Operação | Publicar dashboards, testar alertas e documentar procedimentos. |
 
@@ -250,8 +250,8 @@ Cada etapa deverá possuir evidências de validação antes de avançar para a s
 - [ ] Uma requisição entre componentes apresenta contexto de tracing consistente.
 - [ ] Logs de uma requisição podem ser localizados pelo identificador do trace.
 - [ ] Os workloads do Kubernetes apresentam métricas e estado operacional.
-- [ ] As métricas selecionadas da Lambda e do Aurora chegam ao New Relic.
-- [ ] As métricas Aurora identificam cluster, instância e capacidade Serverless v2 por ambiente.
+- [ ] As métricas selecionadas da Lambda e do RDS chegam ao New Relic.
+- [ ] As métricas RDS identificam a instância e o ambiente, incluindo capacidade provisionada e armazenamento livre.
 - [ ] Os logs de Kong, API e Lambda permitem busca por `correlationId`, com validação separada dos traces distribuídos.
 - [ ] Uma verificação externa pelo Kong detecta indisponibilidade da entrada pública, complementando `/health` e `/ready` internos.
 - [ ] Os indicadores de negócio possuem definição e resultado reconciliado com uma amostra do banco.
@@ -322,15 +322,23 @@ O plano de execução está em [Tarefas de implementação](tarefas-integracao-n
 - **Dados sensíveis:** omitir o campo CPF dos logs, inclusive mascarado. Usar `correlationId`, identificadores de trace, resultado e duração para investigação. Revisar o exemplo da PR #91 antes da implementação.
 - **Disponibilidade externa:** configurar um monitor HTTP no New Relic para `GET /health` pela entrada HTTPS do Kong. Propor frequência de um minuto, sujeita à disponibilidade e ao custo do plano. Definir localização, timeout e janela de alerta antes de ativar. Validar tanto falha externa quanto recuperação. As probes internas e o monitor externo precisam de evidências próprias.
 
-Revisão realizada em 18/12/2026. As ADR-001, ADR-002 e ADR-003 da `main` definem AWS, Kong e New Relic. Esta RFC detalha a observabilidade dessas decisões e adota Aurora PostgreSQL Serverless v2 conforme a ADR-001.
+Revisão realizada em 18/12/2026. As ADR-001, ADR-002 e ADR-003 da `main` definem AWS, Kong e New Relic. Esta RFC detalha a observabilidade dessas decisões e adota Amazon RDS PostgreSQL 16 conforme a ADR-001.
 
 | Referência | Alinhamento e pendência |
 |---|---|
 | PR #90 — Kong | Instalação no repositório de Kubernetes, configuração de rotas no repositório da API e envio por OpenTelemetry. Usar `correlationId` junto aos identificadores de trace. Confirmar versão e transporte do contexto na invocação da Lambda. |
-| PR #91 — Lambda | Sua proposta de logs via CloudWatch diverge do envio direto desta RFC. Alinhar extensão, saída HTTPS e cobertura das métricas de plataforma. Remover o CPF parcialmente mascarado do exemplo. CloudWatch permanece na coleta do Aurora. |
-| PR #93 — Deploy | Propõe merge na `main` para homologação e promoção da mesma imagem para produção após aprovação. Identificar telemetria por ambiente e versão. A PR #91 propõe branches `homologacao` e `main` para funções separadas. A equipe precisa unificar ou documentar explicitamente esses ciclos antes da implementação. |
-| PR #85 — CI reutilizável | Build, testes e Terraform reutilizáveis são compatíveis com a proposta. PostgreSQL de teste não comprova compatibilidade operacional com Aurora Serverless v2. A Lambda terá de validar seu artefato e sua arquitetura na própria pipeline. |
+| PR #91 — Lambda | Sua proposta de logs via CloudWatch diverge do envio direto desta RFC. Alinhar extensão, saída HTTPS e cobertura das métricas de plataforma. Remover o CPF parcialmente mascarado do exemplo. CloudWatch permanece na coleta do RDS. |
+| PRs #93, #96 e #98 — Deploy | A ADR-004 e a pipeline atuais usam `homolog` para homologação e `main` para produção, com aprovação da PR de promoção. Identificar telemetria por ambiente e versão. Alinhar a nomenclatura `homologacao` ainda usada na proposta da Lambda. |
+| PR #85 — CI reutilizável | Build, testes e Terraform reutilizáveis são compatíveis com a proposta. PostgreSQL de teste não comprova compatibilidade operacional com RDS PostgreSQL 16. A Lambda terá de validar seu artefato e sua arquitetura na própria pipeline. |
 
 O status atual do SonarQube deve ser conferido ao implementar a PR #93. A tabela dessa proposta o apresenta junto das verificações de PR, enquanto a documentação atual registra o workflow como desativado. Essa verificação não substitui o aceite de observabilidade.
 
 As pendências acima devem ser resolvidas na revisão conjunta das propostas. A observabilidade registrará ambiente e versão independentemente do gatilho final de deploy escolhido.
+
+### Atualização das referências de banco e infraestrutura
+
+A PR #95, integrada à main, estabelece PostgreSQL 16 no Amazon RDS com capacidade fixa e Single-AZ. Métricas e alertas desta RFC seguem esse modelo, com CloudWatch para o banco e envio direto para a Lambda.
+
+A PR #99 propõe a separação dos repositórios já iniciada pela PR #97. Coleta de infraestrutura pertence a infra-oficina-k8s, configuração do banco a infra-oficina-db e instrumentação da API ao repositório principal.
+
+A PR #94 detalha métricas do Kong por plugin Prometheus e OpenTelemetry Collector. Na implementação, alinhar esse caminho com a coleta geral para evitar métricas duplicadas. O tracing do Kong precisa de validação própria.

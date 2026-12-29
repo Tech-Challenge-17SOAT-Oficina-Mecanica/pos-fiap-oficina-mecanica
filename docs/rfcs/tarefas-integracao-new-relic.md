@@ -8,7 +8,7 @@ Plano vinculado à [RFC de integração New Relic](integracao-new-relic.md). Tod
 |---|---|---|---|---|
 | OBS-01 | Aprovar os contratos entre Kong e Lambda | Principal e autenticação | Revisão das PRs #90 e #91 | Contrato documenta 400 para entrada inválida, 401 genérico para inexistente/inativo e validade proposta de uma hora. |
 | OBS-02 | Alinhar promoção entre ambientes | Equipe, PRs #91 e #93 | Revisão conjunta | Ciclos da API e Lambda aprovados e documentados. |
-| OBS-03 | Aprovar arquitetura de coleta | Principal e infraestrutura | RFC | Exportação direta ou Collector, integração CloudWatch para Aurora, extensão de envio direto para Lambda e sua saída HTTPS definidos. |
+| OBS-03 | Aprovar arquitetura de coleta | Principal e infraestrutura | RFC | Exportação direta ou Collector, integração CloudWatch para RDS, extensão de envio direto para Lambda e sua saída HTTPS definidos. |
 | OBS-04 | Preparar conta e Secrets | Plataforma | OBS-03 | Conta, região, ambientes, acessos e credenciais de ingestão configurados. |
 | OBS-05 | Definir atributos e política de dados | Principal | RFC | Serviço, versão, ambiente e correlação padronizados. CPF mesmo mascarado, tokens, senhas e payloads excluídos. |
 
@@ -23,7 +23,7 @@ Plano vinculado à [RFC de integração New Relic](integracao-new-relic.md). Tod
 | OBS-10 | Encaminhar logs de workloads | infra-oficina-k8s | OBS-05 e OBS-09 | Fontes selecionadas, filtros e identificação de ambiente validados. |
 | OBS-11 | Instrumentar Kong e propagação | infra-oficina-k8s e principal | OBS-03 a OBS-06 | Versão compatível, logs correlacionados e contexto W3C propagado à API e ao evento Lambda. |
 | OBS-12 | Integrar observabilidade da Lambda | app-lambda-oficina-auth | OBS-01, OBS-03 a OBS-05 e OBS-11 | Logs e traces enviados diretamente ao New Relic por extensão compatível, com saída HTTPS validada e cobertura de métricas de plataforma documentada. Campo CPF ausente. |
-| OBS-13 | Integrar métricas Aurora Serverless v2 | infra-oficina-db e plataforma | OBS-03 e OBS-04 | Cluster, instâncias, ACUs, utilização, conexões, armazenamento e latência disponíveis por ambiente, conforme suporte. |
+| OBS-13 | Integrar métricas do RDS PostgreSQL 16 | infra-oficina-db e plataforma | OBS-03 e OBS-04 | Instância e ambiente identificados, com CPU, memória disponível, conexões, armazenamento livre, latência e IOPS coletados via CloudWatch conforme suporte. |
 | OBS-14 | Configurar monitor externo | Plataforma e infra-oficina-k8s | OBS-04 e entrada HTTPS do Kong | Monitor GET /health com frequência, localização, timeout e alerta aprovados. Falha e recuperação demonstradas. |
 
 ## Dashboards e operação
@@ -46,4 +46,4 @@ Plano vinculado à [RFC de integração New Relic](integracao-new-relic.md). Tod
 4. Entregar indicadores, dashboards e alertas, OBS-15 a OBS-18.
 5. Validar a operação e registrar evidências, OBS-19 a OBS-21.
 
-Se aprovado, o Collector será incluído na OBS-03 e instalado pela OBS-09. A evidência dos traces deverá distinguir login e consultas posteriores, que são requisições diferentes. Testes em PostgreSQL temporário serão complementados por validação no Aurora.
+Se aprovado, o Collector será incluído na OBS-03 e instalado pela OBS-09. A evidência dos traces deverá distinguir login e consultas posteriores, que são requisições diferentes. Testes em PostgreSQL temporário serão complementados por validação no RDS.
