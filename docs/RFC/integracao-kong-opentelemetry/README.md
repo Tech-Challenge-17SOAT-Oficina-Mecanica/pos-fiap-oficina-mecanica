@@ -2,14 +2,14 @@
 
 **Data:** 18/12/2026
 
-**Status:** Rascunho
+**Status:** Encerrada — Aprovada
 
 **Responsável:** Helena Miranda
 
 **Revisores:** A definir pela equipe.
 
-**Decisões relacionadas:** [ADR-002 — Kong](../adrs/ADR-002-kong-como-api-gateway.md) e
-[ADR-003 — New Relic](../adrs/ADR-003-new-relic-para-observabilidade.md).
+**Decisões relacionadas:** [ADR-002 — Kong](../../adrs/ADR-002-kong-como-api-gateway.md) e
+[ADR-003 — New Relic](../../adrs/ADR-003-new-relic-para-observabilidade.md).
 
 ## Resumo
 
@@ -186,20 +186,21 @@ Medir o consumo e o impacto na aplicação antes da promoção; o plano gratuito
 
 ## Plano de implementação
 
-Todas as tarefas estão **pendentes**. A equipe definirá responsáveis individuais na revisão.
+Cada tarefa possui um arquivo com responsáveis, dependências e critérios de aceite.
+Todas estão **pendentes**; a equipe definirá os responsáveis individuais na revisão.
 A implementação depende da aprovação desta RFC e da implantação do Kong.
 
-| ID | Tarefa | Responsável proposto | Dependência | Critério de aceite |
-| --- | --- | --- | --- | --- |
-| KOT-01 | Confirmar versões, edição e caminho de coleta | Gateway e plataforma | Revisão desta RFC | Imagens/charts fixados; licença e plugins verificados; definido um único caminho por indicador, sem duplicar coleta já prevista. |
-| KOT-02 | Habilitar métricas do Kong e proteger o endpoint | `infra-oficina-k8s` | KOT-01 e implantação do Kong | Cada pod expõe os contadores e histogramas necessários; `/metrics` e Admin API não ficam públicos. |
-| KOT-03 | Implantar Collector e descoberta de pods | `infra-oficina-k8s` | KOT-02 | Configuração validada na versão fixada; RBAC e limites definidos; todos os pods coletados uma vez, inclusive após rollout. |
-| KOT-04 | Configurar exportação OTLP e Secrets | `infra-oficina-k8s` e plataforma | KOT-03 e conta New Relic | HTTPS e autenticação funcionam; dados chegam ao ambiente correto; credencial ausente do Git e dos logs; falha de autenticação é identificável. |
-| KOT-05 | Validar catálogo, dimensões e unidades | Gateway e API | KOT-04 | Mapeamento origem/destino documentado; contadores, histogramas, identidades dos pods e ausência de dados sensíveis conferidos. |
-| KOT-06 | Criar dashboard do gateway | Plataforma | KOT-05 | Painéis da seção 8 publicados; consultas tratam reinícios, agregação de histogramas e ausência de tráfego. |
-| KOT-07 | Configurar alertas e e-mail | Plataforma e responsável operacional | KOT-06 | Janelas, volume mínimo, severidade e destinatários aprovados; falha e recuperação notificadas em teste controlado. |
-| KOT-08 | Validar múltiplas réplicas, carga e interrupções | Gateway e API | KOT-06 e KOT-07 | Cenários da seção de validação registrados, com comparação antes/depois e limites de impacto aprovados. |
-| KOT-09 | Documentar operação, pipeline e reversão | `infra-oficina-k8s` e API | KOT-07 e KOT-08 | Configuração promovida por PR/CI/CD; guia reproduzível com diagnóstico, rotação e rollback; evidências sem segredos vinculadas à entrega. |
+| ID | Tarefa | Dependência |
+| --- | --- | --- |
+| [KOT-01](KOT-01-confirmar-versoes-e-coleta.md) | Confirmar versões, edição e caminho de coleta | Revisão desta RFC |
+| [KOT-02](KOT-02-habilitar-metricas-do-kong.md) | Habilitar métricas do Kong e proteger o endpoint | [KOT-01](KOT-01-confirmar-versoes-e-coleta.md) e implantação do Kong |
+| [KOT-03](KOT-03-implantar-collector.md) | Implantar Collector e descoberta de pods | [KOT-02](KOT-02-habilitar-metricas-do-kong.md) |
+| [KOT-04](KOT-04-configurar-exportacao-otlp.md) | Configurar exportação OTLP e Secrets | [KOT-03](KOT-03-implantar-collector.md) e conta New Relic |
+| [KOT-05](KOT-05-validar-catalogo-de-metricas.md) | Validar catálogo, dimensões e unidades | [KOT-04](KOT-04-configurar-exportacao-otlp.md) |
+| [KOT-06](KOT-06-criar-dashboard.md) | Criar dashboard do gateway | [KOT-05](KOT-05-validar-catalogo-de-metricas.md) |
+| [KOT-07](KOT-07-configurar-alertas.md) | Configurar alertas e e-mail | [KOT-06](KOT-06-criar-dashboard.md) |
+| [KOT-08](KOT-08-validar-carga-e-interrupcoes.md) | Validar múltiplas réplicas, carga e interrupções | [KOT-06](KOT-06-criar-dashboard.md) e [KOT-07](KOT-07-configurar-alertas.md) |
+| [KOT-09](KOT-09-documentar-operacao-e-reversao.md) | Documentar operação, pipeline e reversão | [KOT-07](KOT-07-configurar-alertas.md) e [KOT-08](KOT-08-validar-carga-e-interrupcoes.md) |
 
 Começar em homologação. Promover a produção após revisão das evidências e aprovação da equipe.
 
