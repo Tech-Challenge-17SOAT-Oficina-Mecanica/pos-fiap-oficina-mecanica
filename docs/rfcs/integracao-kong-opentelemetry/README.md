@@ -231,7 +231,6 @@ preservando o atendimento da API e do Kong. Avisar a equipe e suspender os alert
 3. Conta/região New Relic, responsável pela chave e orçamento.
 4. Limites de recursos, impacto aceitável, janelas, severidades e destinatários dos alertas.
 5. Responsáveis pelas tarefas e repositório de dashboards e alertas.
-6. Alinhamento entre `docs/RFC` e `docs/rfcs`, usada nos rascunhos de outras branches.
 
 Após a discussão, atualizar o status e as tarefas e registrar em ADR as decisões permanentes.
 
@@ -246,7 +245,7 @@ Consultadas em **18/12/2026**. Validar parâmetros na versão adotada.
 - [Ingestão OTLP](https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-otlp/) e [mapeamento de métricas no New Relic](https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-best-practices-metrics/).
 - [Notificações no New Relic](https://docs.newrelic.com/docs/alerts/get-notified/intro-notifications/).
 
-Rascunhos relacionados, ainda sujeitos à aprovação:
+Propostas relacionadas:
 
-- `origin/docs/rfc-kong-gateway`: `docs/rfcs/RFC-001-estrategia-kong-gateway.md`.
-- `origin/docs/rfc-new-relic`: `docs/rfcs/integracao-new-relic.md` e `docs/rfcs/tarefas-integracao-new-relic.md`.
+- [Implementação do Kong Gateway](../implementacao-kong-gateway/README.md) e [tarefas](../implementacao-kong-gateway/tarefas.md).
+- [Integração de observabilidade com New Relic](../integracao-new-relic/README.md) e [tarefas](../integracao-new-relic/tarefas.md).

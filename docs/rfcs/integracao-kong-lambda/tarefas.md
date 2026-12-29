@@ -1,6 +1,7 @@
 # Tarefas da integração do Kong com a AWS Lambda
 
-Plano vinculado à [RFC-004 – Integração do Kong com a AWS Lambda](RFC-004-integracao-kong-lambda.md).
+Plano vinculado à RFC-004 — Integração do Kong com a AWS Lambda, cujo documento ainda não está disponível.
+Consulte os [materiais e a pendência desta proposta](README.md).
 Todas as tarefas estão pendentes, e os responsáveis serão definidos pela equipe.
 
 As tarefas cobrem só a ligação entre o Kong e a Lambda. A instalação do Kong está na RFC-001, e a

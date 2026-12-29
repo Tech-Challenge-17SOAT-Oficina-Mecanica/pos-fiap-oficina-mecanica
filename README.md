@@ -555,6 +555,7 @@ pos-fiap-oficina-mecanica/
 | --- | --- |
 | [Visão geral](docs/00-visao-geral.md) | Contexto e funcionalidades |
 | [Guia de documentação](docs/01-guia-de-documentacao.md) | Organização dos documentos |
+| [RFCs](docs/rfcs/README.md) | Propostas técnicas e tarefas organizadas por assunto |
 | [Decisões arquiteturais](docs/02-decisoes-arquiteturais.md) | Escolhas e justificativas |
 | [Clean Architecture](docs/07-clean-architecture.md) | Contratos e direção das dependências |
 | [Clean Code](docs/06-clean-code.md) | Práticas de legibilidade e organização |

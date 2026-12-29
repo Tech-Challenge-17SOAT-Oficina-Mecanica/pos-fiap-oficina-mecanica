@@ -1,11 +1,11 @@
 # Tarefas da implementação do Kong Gateway
 
-Plano vinculado à [RFC-001 – Estratégia de implementação do Kong Gateway](RFC-001-estrategia-kong-gateway.md).
+Plano vinculado à [RFC-001 – Estratégia de implementação do Kong Gateway](README.md).
 Todas as tarefas estão pendentes, e os responsáveis serão definidos pela equipe.
 
 As tarefas cobrem a instalação do Kong, no repositório `infra-oficina-k8s`, e as rotas e regras de acesso, no
 `pos-fiap-oficina-mecanica`. A ligação com a Lambda está nas
-[tarefas da integração do Kong com a AWS Lambda](tarefas-integracao-kong-lambda.md).
+[tarefas da integração do Kong com a AWS Lambda](../integracao-kong-lambda/tarefas.md).
 
 As tarefas KONG-06, KONG-15 e KONG-16 passaram para a integração, como INT-02, INT-05 e INT-08. Os demais números foram
 mantidos para não quebrar as referências entre os documentos.
