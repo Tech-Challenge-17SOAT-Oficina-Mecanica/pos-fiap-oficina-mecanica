@@ -153,7 +153,8 @@ só permite consultar as próprias OS e decidir sobre os orçamentos.
 ### Integração com a Lambda
 
 Como define a ADR-002, o Kong chama a Lambda diretamente pela AWS, sem que ela precise de endereço
-público. Os detalhes ficam no documento próprio da integração.
+público. As tarefas dessa ligação estão nas
+[tarefas da integração do Kong com a AWS Lambda](tarefas-integracao-kong-lambda.md).
 
 ### Erros
 
@@ -185,6 +186,9 @@ logs. Com ele, dá para seguir o caminho completo de uma requisição.
 4. Ligar o login por CPF ao Kong.
 5. Configurar o envio de dados, os painéis e os alertas no New Relic.
 6. Registrar as decisões finais em ADRs.
+
+As tarefas de cada passo estão em
+[Tarefas da implementação do Kong Gateway](tarefas-implementacao-kong-gateway.md).
 
 ### Como vamos validar
 
@@ -246,63 +250,3 @@ logs. Com ele, dá para seguir o caminho completo de uma requisição.
 4. **Formato dos erros do Kong:** aproximar do padrão do grupo (D-03) ou registrar a diferença.
 5. **Sites que podem chamar a API pelo navegador** (CORS).
 6. **Limites finais de chamadas,** depois do teste de carga.
-
-## Tarefas de implementação
-
-Todas as tarefas estão pendentes, e os responsáveis serão definidos pela equipe. Elas seguem a
-ordem dos passos de implementação. As tarefas do lado da Lambda e dos painéis do New Relic ficam
-nas RFCs próprias e aparecem aqui só como dependência.
-
-### Decisão
-
-| ID | Tarefa | Repositório ou responsável | Dependência | Critério de conclusão |
-|---|---|---|---|---|
-| KONG-01 | Escolher a versão do Kong | infra-oficina-k8s | — | Versão e edição definidas, sem custo de licença, junto com a forma de envio das métricas ao New Relic (ponto em aberto 1). |
-
-### Instalação
-
-| ID | Tarefa | Repositório ou responsável | Dependência | Critério de conclusão |
-|---|---|---|---|---|
-| KONG-02 | Gerar o certificado autoassinado | infra-oficina-k8s | — | Certificado gerado e guardado no cluster como segredo, fora do Git. |
-| KONG-03 | Instalar o Kong no cluster | infra-oficina-k8s | KONG-01 e ponto em aberto 2 | Kong instalado pelo pacote oficial, com a configuração no Git, pelo menos duas cópias e escala automática. |
-| KONG-04 | Ativar o HTTPS na entrada | infra-oficina-k8s | KONG-02 e KONG-03 | O Kong recebe as chamadas e responde por HTTPS com o certificado autoassinado. |
-| KONG-05 | Tirar o endereço público da API | pos-fiap-oficina-mecanica | KONG-04 | A API não responde mais direto pela internet, só pelo Kong. |
-| KONG-06 | Testar se o Kong consegue chamar a Lambda | infra-oficina-k8s | KONG-03 | O Kong aciona uma função de teste, ou o plano B é adotado (ponto em aberto 3). É o mesmo teste previsto na RFC da Lambda. |
-
-### Ajustes na API e regras de acesso
-
-| ID | Tarefa | Repositório ou responsável | Dependência | Critério de conclusão |
-|---|---|---|---|---|
-| KONG-07 | Informar o emissor nos tokens da equipe | pos-fiap-oficina-mecanica | — | O token do login da equipe traz o campo `iss`, com testes (ponto 3 do problema). |
-| KONG-08 | Aceitar o token do cliente na consulta da OS | pos-fiap-oficina-mecanica | — | Com o token do CPF, o cliente consulta a própria OS e recebe acesso negado na OS de outro cliente, com testes (ponto 2). |
-| KONG-09 | Cadastrar as rotas da API no Kong | pos-fiap-oficina-mecanica | KONG-03 | Rotas públicas, do cliente e da equipe configuradas como na tabela "Quem acessa o quê". |
-| KONG-10 | Conferir os tokens no Kong | pos-fiap-oficina-mecanica | KONG-07 e KONG-09 | Token falso, vencido ou ausente é recusado, e o token da equipe passa nas rotas fechadas. |
-| KONG-11 | Limitar o token do cliente às rotas de cliente | pos-fiap-oficina-mecanica | KONG-10 | O token do CPF recebe acesso negado na listagem geral de OS e nas rotas da equipe (ponto 1). |
-| KONG-12 | Passar o CORS da API para o Kong | pos-fiap-oficina-mecanica | KONG-09 e ponto em aberto 5 | O navegador chama a API a partir dos sites permitidos, inclusive com o `Idempotency-Key`, e a regra sai da API (ponto 4). |
-| KONG-13 | Configurar os limites de chamadas | pos-fiap-oficina-mecanica | KONG-09 | Limites por IP iguais aos da tabela de proteções, e a 6ª tentativa de login por CPF no mesmo minuto é bloqueada. |
-| KONG-14 | Configurar os erros do Kong | pos-fiap-oficina-mecanica | KONG-09 e ponto em aberto 4 | Erros do Kong com mensagem simples. O Kong não repete pedidos que gravam dados e respeita o tempo máximo de espera pela API. |
-
-### Login por CPF
-
-| ID | Tarefa | Repositório ou responsável | Dependência | Critério de conclusão |
-|---|---|---|---|---|
-| KONG-15 | Ligar a rota de login por CPF à Lambda | pos-fiap-oficina-mecanica | KONG-06, KONG-09 e a Lambda publicada (RFC da Lambda) | `POST /autenticacao/cpf` responde pelo Kong no mesmo formato do login atual, e o CPF não aparece nos logs. |
-| KONG-16 | Aceitar no Kong o token gerado pela Lambda | pos-fiap-oficina-mecanica | KONG-10 e KONG-15 | O token do CPF passa nas rotas de cliente, e o segredo fica guardado só em local protegido. |
-
-### Monitoramento
-
-| ID | Tarefa | Repositório ou responsável | Dependência | Critério de conclusão |
-|---|---|---|---|---|
-| KONG-17 | Enviar os dados do Kong ao New Relic | infra-oficina-k8s | KONG-01 e KONG-03 | Tempo de resposta e falhas por rota aparecem no New Relic, sem CPF nem token. Alinhada à OBS-11 da RFC do New Relic. |
-| KONG-18 | Gerar o código de rastreio no Kong | pos-fiap-oficina-mecanica | KONG-09 | Toda requisição recebe um `X-Correlation-ID`, que chega à API e à Lambda e aparece nos logs. Alinhada às OBS-08 e OBS-11. |
-
-Os painéis, a verificação de disponibilidade e os alertas ficam nas tarefas OBS-14, OBS-16 e
-OBS-18 da RFC do New Relic.
-
-### Validação e registro
-
-| ID | Tarefa | Repositório ou responsável | Dependência | Critério de conclusão |
-|---|---|---|---|---|
-| KONG-19 | Rodar o teste de carga pelo Kong | pos-fiap-oficina-mecanica | KONG-13 e KONG-17 | O teste passa pelo Kong, o Kong e a API escalam sozinhos, e os limites finais ficam definidos (ponto em aberto 6). |
-| KONG-20 | Conferir a lista de validação | Equipe | KONG-04 a KONG-19 | Todos os itens de "Como vamos validar" marcados, com evidências. |
-| KONG-21 | Registrar as decisões finais | Equipe | KONG-20 | Pontos em aberto respondidos e registrados em ADRs, e o README explica como acessar a API pelo Kong. |
