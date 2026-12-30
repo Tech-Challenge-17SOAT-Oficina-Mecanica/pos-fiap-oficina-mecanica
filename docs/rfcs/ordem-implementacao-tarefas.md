@@ -19,7 +19,7 @@ equipe.
 
 | Etapa | O que acontece | Principais tarefas |
 | --- | --- | --- |
-| 0 | Decisões e preparação | DEC-01 a DEC-07, KONG-01, KOT-01, OBS-03, GER-01 |
+| 0 | Decisões e preparação | DEC-05 a DEC-07, KOT-01, OBS-03, GER-01 |
 | 1 | Bases que não dependem umas das outras | KONG-02, KONG-03, KONG-07, KONG-08, LAMBDA-01 a 04, GER-03, OBS-04 |
 | 2 | Kong no ar, função publicada e primeira coleta | KONG-04, KONG-09, INT-02, LAMBDA-05 a 09, OBS-06 a 10 |
 | 3 | Regras do Kong e caminho das métricas | KONG-10 a 14, KONG-18, KOT-03 a 05, OBS-11, OBS-14 |
@@ -77,17 +77,18 @@ flowchart LR
 
 ## Decisões do grupo (Etapa 0)
 
-Estas decisões travam tarefas. O ideal é resolver todas numa reunião, antes de começar.
+Estas decisões travam tarefas. As DEC-01 a DEC-04 já estão decididas. As DEC-05 a DEC-07 ainda precisam ser
+resolvidas pelo grupo, de preferência numa reunião, antes de começar.
 
-| ID | Decisão | Proposta | Libera |
+| ID | Decisão | Situação | Libera |
 | --- | --- | --- | --- |
-| DEC-01 | Um Kong para cada ambiente ou um só para homologação e produção | — | KONG-03, INT-04 |
-| DEC-02 | Formato das mensagens de erro do Kong | Aproximar do padrão de erros do grupo ou registrar a diferença | KONG-14, INT-06 |
-| DEC-03 | Sites que podem chamar a API pelo navegador (CORS) e como fica o ambiente local, que não usa o Kong | — | KONG-12 |
-| DEC-04 | Código de rastreio: só o `X-Correlation-ID` ou também o padrão W3C dos traces | Usar os dois: o `X-Correlation-ID` nos logs e o W3C nos traces | KONG-18, INT-10, OBS-08, OBS-11, LAMBDA-07 |
-| DEC-05 | Como a Lambda envia dados ao New Relic: pelo CloudWatch (LAMBDA-10) ou direto da função (OBS-12). A LAMBDA-08 deixa a função numa rede que só alcança o banco | Pelo CloudWatch, que funciona sem abrir a rede da função | LAMBDA-08, LAMBDA-10, OBS-12 |
-| DEC-06 | Notificações serverless: o desafio cita, mas os requisitos obrigatórios não pedem | Registrar que ficam fora do escopo | — |
-| DEC-07 | Responsáveis por cada tarefa | Ver a sugestão por trilha abaixo | Todas |
+| DEC-01 | Um Kong para cada ambiente ou um só para homologação e produção | **Decidida:** um Kong por ambiente. Produção com pelo menos duas cópias e o endereço público. Homologação com uma cópia e sem endereço público, como a API de homologação hoje | KONG-03, INT-04 |
+| DEC-02 | Formato das mensagens de erro do Kong | **Decidida:** os erros gerados pelo Kong mantêm o formato padrão dele (`{"message": "..."}`). A API e a Lambda continuam em Problem Details (D-03) | KONG-14, INT-06 |
+| DEC-03 | Sites que podem chamar a API pelo navegador (CORS) e como fica o ambiente local, que não usa o Kong | **Decidida:** o Kong libera só o endereço do Swagger, se o grupo publicar o Swagger online. Sem Swagger publicado, nenhum site. O CORS da API fica ligado só no ambiente local, por configuração | KONG-12 |
+| DEC-04 | Código de rastreio: só o `X-Correlation-ID` ou também o padrão W3C dos traces | **Decidida** na RFC de observabilidade: os dois, o `X-Correlation-ID` nos logs e o W3C nos traces | KONG-18, INT-10, OBS-08, OBS-11, LAMBDA-07 |
+| DEC-05 | Como a Lambda envia dados ao New Relic: pelo CloudWatch (LAMBDA-10) ou direto da função (OBS-12). A LAMBDA-08 deixa a função numa rede que só alcança o banco | Proposta: pelo CloudWatch, que funciona sem abrir a rede da função | LAMBDA-08, LAMBDA-10, OBS-12 |
+| DEC-06 | Notificações serverless: o desafio cita, mas os requisitos obrigatórios não pedem | Proposta: registrar que ficam fora do escopo | — |
+| DEC-07 | Responsáveis por cada tarefa | Proposta: ver a sugestão por trilha abaixo | Todas |
 
 ### Sugestão de dono por trilha
 
@@ -108,12 +109,12 @@ Alguns planos têm tarefas para a mesma coisa. Para não fazer o trabalho duas v
 
 | Assunto | Como fazer | Tarefas envolvidas |
 | --- | --- | --- |
-| Versão do Kong | A mesma pessoa faz as duas juntas | KONG-01 e KOT-01 |
+| Versão do Kong | A KONG-01 já escolheu a 3.9.5. A KOT-01 parte dessa versão para fixar o pacote de instalação e o Collector | KONG-01 e KOT-01 |
 | Métricas do Kong no New Relic | Seguir a KOT-02 a KOT-05. Ao terminar, marcar também a KONG-17 e a OBS-11M. Os traces do Kong ficam com a OBS-11 | KONG-17, OBS-11M, KOT-02 a KOT-05 |
 | Teste de carga | Uma rodada só, registrada na KOT-08, cumprindo também as listas da KONG-19 e da OBS-20 | KONG-19, KOT-08, OBS-20 |
 | Alertas | Todos configurados na OBS-18, incluindo os da KOT-07 e os da LAMBDA-10 | OBS-18, KOT-07, LAMBDA-10 |
 | Contratos do Kong e da Lambda | Uma conversa só. A maior parte já foi alinhada nas RFCs | INT-01 e OBS-01 |
-| Código de rastreio | Depois da DEC-04, nesta ordem: KONG-18, INT-10 e OBS-11 | KONG-18, INT-10, OBS-11, LAMBDA-07 |
+| Código de rastreio | Nesta ordem: KONG-18, INT-10 e OBS-11 | KONG-18, INT-10, OBS-11, LAMBDA-07 |
 | Monitoramento da Lambda | Fazer só a forma escolhida na DEC-05 | LAMBDA-10 e OBS-12 |
 
 ## Ordem detalhada
@@ -122,8 +123,9 @@ Alguns planos têm tarefas para a mesma coisa. Para não fazer o trabalho duas v
 
 | ID | Tarefa | Trilha | Depende de | Libera |
 | --- | --- | --- | --- | --- |
-| DEC-01 a DEC-07 | Decisões do grupo | Equipe | — | Ver a tabela de decisões |
-| KONG-01 + KOT-01 | Escolher a versão do Kong e o caminho das métricas | Kong e Métricas | — | KONG-03, KOT-02 |
+| DEC-05 a DEC-07 | Decisões do grupo que ainda faltam | Equipe | — | Ver a tabela de decisões |
+| KONG-01 | Escolher a versão do Kong (feita: 3.9.5) | Kong | — | KONG-03 |
+| KOT-01 | Confirmar as versões e o caminho de coleta das métricas | Métricas | KONG-01 | KOT-02 |
 | INT-01 + OBS-01 | Alinhar os contratos do Kong e da Lambda | Integração e Observabilidade | — | OBS-12 |
 | OBS-02 | Alinhar a promoção entre ambientes | Observabilidade | — | — |
 | OBS-03 | Aprovar a arquitetura de coleta | Observabilidade | — | OBS-04, OBS-06, OBS-11, OBS-12, OBS-13 |
@@ -131,9 +133,9 @@ Alguns planos têm tarefas para a mesma coisa. Para não fazer o trabalho duas v
 | GER-01 | Adicionar o usuário `soat-architecture` aos 4 repositórios | Entrega | — | GER-09 |
 | GER-02 | Corrigir os documentos de tarefas | Integração e Lambda | — | — |
 
-A proposta para a KONG-01 é o Kong Gateway 3.9, na edição gratuita. É a última versão sem licença paga e tem todos os
-plugins que os planos usam. As métricas vão pelo plugin Prometheus com o Collector, como na KOT, e os traces vão pelo
-plugin OpenTelemetry.
+A KONG-01 escolheu o Kong Gateway 3.9.5, na edição gratuita. É a última linha sem licença paga e tem todos os plugins
+que os planos usam. As métricas vão pelo plugin Prometheus com o Collector, como na KOT, e os traces vão pelo plugin
+OpenTelemetry.
 
 ### Etapa 1 – Bases
 
@@ -265,6 +267,7 @@ Hoje o usuário não está em nenhum dos 4 repositórios. A LAMBDA-01 cobre só 
 - [ ] Resolver a pendência da RFC-004: a pasta `integracao-kong-lambda` cita um documento que foi apagado. Trazer o texto
   de volta ou tirar as referências que sobraram, na INT-03 e no critério da INT-11.
 - [ ] Trocar a branch `homologacao` por `homolog` nas tarefas da Lambda (LAMBDA-01 e LAMBDA-09), como nos repositórios.
+- [ ] Tirar da INT-04 o item que trata de um Kong único, já que cada ambiente terá o seu (DEC-01).
 - [ ] Registrar nas tarefas repetidas qual é a oficial, conforme a seção "Tarefas repetidas".
 
 **Critério de conclusão:** nenhum link quebrado, e os nomes batem com os repositórios.
@@ -351,7 +354,7 @@ O README da Lambda é a LAMBDA-11.
 ## Pontos de atenção
 
 - **Gargalo 1, KONG-03 (Kong instalado):** libera tarefas de quatro trilhas (Kong, Integração, Métricas e
-  Observabilidade). Por isso a DEC-01 e a KONG-01 precisam sair primeiro.
+  Observabilidade). A DEC-01 e a KONG-01 já foram decididas, então a KONG-03 já pode começar.
 - **Gargalo 2, KONG-09 (rotas no Kong):** sozinha, libera sete tarefas.
 - **OBS-03 e OBS-04:** abrem toda a observabilidade. Sem a conta do New Relic, nenhum dado chega lá.
 - **INT-02:** é o maior risco técnico. Se o Kong não conseguir acionar a função, entra o plano B (INT-03), com mais
