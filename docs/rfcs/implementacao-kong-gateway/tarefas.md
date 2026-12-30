@@ -1,7 +1,7 @@
 # Tarefas da implementação do Kong Gateway
 
 Plano vinculado à [RFC-001 – Estratégia de implementação do Kong Gateway](README.md).
-Todas as tarefas estão pendentes, e os responsáveis serão definidos pela equipe.
+A KONG-01 está concluída. As demais tarefas estão pendentes, e os responsáveis serão definidos pela equipe.
 
 As tarefas cobrem a instalação do Kong, no repositório `infra-oficina-k8s`, e as rotas e regras de acesso, no
 `pos-fiap-oficina-mecanica`. A ligação com a Lambda está nas
@@ -16,7 +16,7 @@ mantidos para não quebrar as referências entre os documentos.
 | --- | --- | --- | --- |
 | KONG-01 | Escolher a versão do Kong | infra-oficina-k8s | — |
 | KONG-02 | Gerar o certificado do HTTPS | infra-oficina-k8s | — |
-| KONG-03 | Instalar o Kong no cluster | infra-oficina-k8s | KONG-01 |
+| KONG-03 | Instalar um Kong em cada ambiente | infra-oficina-k8s | KONG-01 |
 | KONG-04 | Ativar o HTTPS | infra-oficina-k8s | KONG-02 e KONG-03 |
 | KONG-05 | Tirar o endereço público da API | infra-oficina-k8s | KONG-04 e KONG-09 |
 | KONG-07 | Informar o emissor nos tokens da equipe | pos-fiap-oficina-mecanica | — |
@@ -39,13 +39,16 @@ mantidos para não quebrar as referências entre os documentos.
 
 **Onde:** infra-oficina-k8s · **Depende de:** nada
 
-- [ ] Escolher uma versão do Kong que não exija licença paga.
-- [ ] Confirmar que a versão faz tudo o que a RFC-001 usa: conferir tokens, controlar o acesso, limitar chamadas,
+- [x] Escolher uma versão do Kong que não exija licença paga.
+- [x] Confirmar que a versão faz tudo o que a RFC-001 usa: conferir tokens, controlar o acesso, limitar chamadas,
   CORS, código de rastreio, chamar a Lambda e enviar métricas.
-- [ ] Combinar com a RFC de métricas do Kong como os dados chegam ao New Relic.
-- [ ] Registrar a versão escolhida na RFC-001.
+- [x] Combinar com a RFC de métricas do Kong como os dados chegam ao New Relic.
+- [x] Registrar a versão escolhida na RFC-001.
 
 **Critério de conclusão:** a versão está escolhida e registrada.
+
+**Decisão:** Kong Gateway 3.9.5, na edição gratuita. As métricas vão pelo plugin Prometheus, como na RFC de métricas do
+Kong, e os traces pelo plugin OpenTelemetry.
 
 ## Instalação
 
@@ -59,16 +62,19 @@ mantidos para não quebrar as referências entre os documentos.
 
 **Critério de conclusão:** o certificado está guardado nos dois ambientes, fora do Git.
 
-### KONG-03 – Instalar o Kong no cluster
+### KONG-03 – Instalar um Kong em cada ambiente
 
-**Onde:** infra-oficina-k8s · **Depende de:** KONG-01 e a decisão de ter um Kong por ambiente ou um só
+**Onde:** infra-oficina-k8s · **Depende de:** KONG-01
 
-- [ ] Instalar o Kong pelo pacote oficial, com pelo menos duas cópias.
-- [ ] Ativar a escala automática do Kong, como a da API.
+- [ ] Instalar um Kong em produção e outro em homologação, pelo pacote oficial, na versão 3.9.5.
+- [ ] Fazer cada Kong atender só o seu ambiente.
+- [ ] Produção: pelo menos duas cópias, escala automática como a da API e o endereço público.
+- [ ] Homologação: uma cópia e sem endereço público, como a API de homologação hoje.
 - [ ] Incluir a instalação no pipeline, para homologação e produção.
 - [ ] Instalar também no ambiente local (Kind), para testes.
 
-**Critério de conclusão:** o Kong está rodando nos dois ambientes, com duas cópias e escala automática.
+**Critério de conclusão:** cada ambiente tem o seu Kong. O de produção roda com duas cópias, escala automática e
+endereço público, e o de homologação com uma cópia, sem endereço público.
 
 ### KONG-04 – Ativar o HTTPS
 
@@ -148,14 +154,15 @@ mantidos para não quebrar as referências entre os documentos.
 
 ### KONG-12 – Passar o CORS da API para o Kong
 
-**Onde:** pos-fiap-oficina-mecanica · **Depende de:** KONG-09 e a lista de sites permitidos (ponto em aberto 5)
+**Onde:** pos-fiap-oficina-mecanica · **Depende de:** KONG-09
 
-- [ ] Definir com o grupo quais sites podem chamar a API pelo navegador.
 - [ ] Configurar o CORS no Kong, incluindo o cabeçalho `Idempotency-Key`.
-- [ ] Antes de tirar o CORS da API, decidir como fica o ambiente local, que não usa o Kong.
-- [ ] Tirar o CORS da API.
+- [ ] Liberar só o endereço do Swagger, se o grupo publicar o Swagger online. Sem Swagger publicado, nenhum site.
+- [ ] Deixar o CORS da API ligado só no ambiente local (docker-compose), por configuração, e desligado no cluster.
+- [ ] Testes: no cluster, a resposta traz o cabeçalho de CORS uma vez só, e o Swagger local continua funcionando.
 
-**Critério de conclusão:** o navegador chama a API a partir dos sites permitidos, inclusive com o `Idempotency-Key`.
+**Critério de conclusão:** no cluster, só o Kong responde ao CORS, inclusive com o `Idempotency-Key`, e o Swagger
+local continua chamando a API.
 
 ### KONG-13 – Configurar os limites de chamadas
 
@@ -170,16 +177,16 @@ mantidos para não quebrar as referências entre os documentos.
 
 ### KONG-14 – Configurar os erros do Kong
 
-**Onde:** pos-fiap-oficina-mecanica e infra-oficina-k8s · **Depende de:** KONG-09 e o formato dos erros (ponto em
-aberto 4)
+**Onde:** pos-fiap-oficina-mecanica e infra-oficina-k8s · **Depende de:** KONG-09
 
-- [ ] Definir com o grupo o formato das mensagens de erro do Kong.
-- [ ] Configurar as mensagens no formato combinado.
+- [ ] Manter o formato padrão do Kong nos erros gerados por ele (`{"message": "..."}`).
+- [ ] Documentar quais erros vêm do Kong: `401`, `403`, `404`, `429`, `502` e `504`.
 - [ ] Impedir que o Kong repita pedidos quando a API falha.
 - [ ] Definir quanto tempo o Kong espera pela resposta da API.
-- [ ] Testes: com a API fora do ar, o Kong responde com a mensagem combinada.
+- [ ] Testes: com a API fora do ar, o Kong responde no formato padrão dele.
 
-**Critério de conclusão:** os erros do Kong saem no formato combinado, e nenhum pedido é repetido.
+**Critério de conclusão:** os erros do Kong saem no formato padrão dele e estão documentados, e nenhum pedido é
+repetido.
 
 ## Monitoramento
 

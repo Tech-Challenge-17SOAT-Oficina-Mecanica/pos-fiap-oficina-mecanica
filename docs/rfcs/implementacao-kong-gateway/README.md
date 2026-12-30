@@ -92,8 +92,11 @@ sequenceDiagram
 
 ### Onde o Kong roda
 
-O Kong roda no mesmo cluster Kubernetes (EKS) da API, instalado pelo pacote oficial, e a
-configuração dele fica guardada no Git. Cada repositório cuida de uma parte:
+O Kong roda no mesmo cluster Kubernetes (EKS) da API, na versão 3.9.5 da edição gratuita,
+instalado pelo pacote oficial, e a configuração dele fica guardada no Git. A linha 3.9 é a última
+gratuita: a partir da 3.10, o Kong exige licença paga. Ela tem todos os plugins que esta RFC usa.
+
+Cada repositório cuida de uma parte:
 
 | Repositório | Responsabilidade |
 |---|---|
@@ -101,9 +104,13 @@ configuração dele fica guardada no Git. Cada repositório cuida de uma parte:
 | `pos-fiap-oficina-mecanica` | Definir as rotas e as regras de acesso da API |
 | `app-lambda-oficina-auth` | A função de login por CPF |
 
-Para não virar um ponto único de falha, o Kong roda com pelo menos duas cópias e escala sozinho
-com o movimento, como a API. Homologação e produção ficam separadas no mesmo cluster, e se cada
-uma terá o próprio Kong ainda está em aberto.
+Cada ambiente tem o próprio Kong, e cada um atende só o seu ambiente. Assim, uma regra nova é
+testada em homologação antes de chegar a produção.
+
+| Ambiente | Cópias do Kong | Endereço público |
+|---|---|---|
+| Produção | Pelo menos duas, com escala automática como a da API, para não virar um ponto único de falha | Sim. É a única entrada da API |
+| Homologação | Uma, para caber na capacidade do cluster | Não. O acesso é pelo terminal de quem tem permissão no cluster, como a API de homologação hoje |
 
 ### Quem acessa o quê
 
@@ -140,7 +147,12 @@ só permite consultar as próprias OS e decidir sobre os orçamentos.
   não cadastrado, de cliente inativo ou cadastrado como CNPJ recebe sempre a mesma resposta
   (`401`), para ninguém descobrir quais CPFs são clientes. CPF e token nunca aparecem nos logs.
 - **CORS no Kong:** a regra que diz quais sites podem chamar a API pelo navegador passa da API
-  para o Kong, já com o cabeçalho que faltava (ponto 4).
+  para o Kong, já com o cabeçalho que faltava (ponto 4). Como o projeto não tem front-end, o Kong
+  libera só o endereço do Swagger, se o grupo publicar o Swagger online. Sem Swagger publicado,
+  nenhum site é liberado. No ambiente local, o Swagger do docker-compose chama a API sem passar
+  pelo Kong. Por isso, o CORS da API fica ligado só no ambiente local, por configuração, e
+  desligado no cluster. Se os dois ficassem ligados, a resposta sairia com o cabeçalho duplicado, e
+  o navegador a recusaria.
 - **Limite de chamadas por endereço (IP):** quem passa do limite recebe um aviso para tentar mais
   tarde. Os valores iniciais serão ajustados no teste de carga:
 
@@ -158,17 +170,24 @@ público. As tarefas dessa ligação estão nas
 
 ### Erros
 
-- Os erros da API continuam no formato combinado pelo grupo (decisão D-03).
-- Os erros gerados pelo próprio Kong, como token inválido, acesso negado, excesso de chamadas ou
-  API fora do ar, terão uma mensagem simples. O formato exato está em aberto.
+- Os erros da API e da Lambda seguem o formato combinado pelo grupo, Problem Details (decisão D-03).
+- Os erros gerados pelo próprio Kong mantêm o formato padrão dele, com uma mensagem simples:
+  `{"message": "..."}`. São eles: token inválido (`401`), acesso negado (`403`), rota inexistente
+  (`404`), excesso de chamadas (`429`) e API ou Lambda fora do ar ou lenta (`502` e `504`).
 - O Kong não repete pedidos que gravam dados, para não duplicar operações, e espera no máximo
   alguns segundos pela resposta da API.
 
 ### Monitoramento com o New Relic
 
-Como define a ADR-003, o Kong envia os dados ao New Relic por OpenTelemetry. Cada requisição
-recebe um código de rastreio (`X-Correlation-ID`), que acompanha a chamada até a API e aparece nos
-logs. Com ele, dá para seguir o caminho completo de uma requisição.
+Como define a ADR-003, os dados do Kong chegam ao New Relic pelo OpenTelemetry. Na versão
+gratuita, o plugin OpenTelemetry envia os traces, mas não as métricas. As métricas saem do plugin
+Prometheus e são levadas ao New Relic pelo OpenTelemetry Collector, como define a
+[RFC de métricas do Kong](../integracao-kong-opentelemetry/README.md).
+
+Cada requisição recebe um código de rastreio (`X-Correlation-ID`), que acompanha a chamada até a
+API e aparece nos logs. Com ele, dá para seguir o caminho completo de uma requisição. Junto com
+ele, segue o contexto de rastreio no padrão W3C, usado pelos traces, como define a
+[RFC de observabilidade](../integracao-new-relic/README.md).
 
 | O que acompanhamos | Como atendemos |
 |---|---|
@@ -181,7 +200,7 @@ logs. Com ele, dá para seguir o caminho completo de uma requisição.
 ### Passos de implementação
 
 1. Aprovar esta RFC.
-2. Instalar o Kong no cluster, com HTTPS e escala automática.
+2. Instalar um Kong em cada ambiente, com HTTPS e escala automática.
 3. Ajustar a API (pontos 2, 3 e 4) e configurar as rotas e as regras de acesso.
 4. Ligar o login por CPF ao Kong.
 5. Configurar o envio de dados, os painéis e os alertas no New Relic.
@@ -216,7 +235,8 @@ As tarefas de cada passo estão em
 
 - Mais um componente para o time manter: atualizações, certificado e configuração.
 - Três ajustes pequenos na API (pontos 2, 3 e 4).
-- O Kong divide a capacidade das máquinas do cluster com a API.
+- O Kong divide a capacidade das máquinas do cluster com a API. Como são dois Kongs, um por
+  ambiente, o de homologação roda com uma cópia só.
 - Os logs do Kong contam no limite gratuito do New Relic, de 100 GB por mês.
 - O teste de carga sai de um único endereço, então precisa de um limite de chamadas mais alto.
 
@@ -226,7 +246,9 @@ As tarefas de cada passo estão em
 |---|---|
 | O certificado autoassinado não é reconhecido pelos navegadores, que mostram um aviso de site não seguro | A conexão continua criptografada. Nos testes, a verificação do certificado é desligada |
 | A API, o Kong e a Lambda usam o mesmo segredo nos tokens: se vazar em um, vale nos três | Guardar o segredo só em locais protegidos e, no futuro, trocar por um modelo de chave pública |
-| Se o Kong cair, ninguém acessa o sistema | Duas cópias, escala automática e alerta |
+| Se o Kong cair, ninguém acessa o sistema | Duas cópias em produção, escala automática e alerta |
+| Com uma cópia só, o Kong de homologação fica fora do ar durante atualizações | Aceitável, porque homologação não atende clientes |
+| A linha 3.9 não recebe recursos novos e pode deixar de receber correções | Fixar a versão 3.9.5 e conferir a licença antes de qualquer atualização |
 
 ## Alternativas consideradas
 
@@ -240,13 +262,27 @@ As tarefas de cada passo estão em
 | Só no Kong | A API passaria a confiar em qualquer chamada vinda de dentro do cluster |
 | Só na API | O gateway não protegeria nada, e todo o controle ficaria só no código |
 
+**Versão do Kong:**
+
+| Alternativa | Por que foi descartada |
+|---|---|
+| Versão 3.10 ou mais nova | Exige licença paga |
+
+**Kong por ambiente:**
+
+| Alternativa | Por que foi descartada |
+|---|---|
+| Um Kong só para os dois ambientes | Uma regra nova chegaria a produção ao mesmo tempo que a homologação. Sem domínio próprio, separar os ambientes exigiria prefixos no caminho e rotas duplicadas |
+
+**Formato dos erros do Kong:**
+
+| Alternativa | Por que foi descartada |
+|---|---|
+| Erros do Kong em Problem Details | Na versão gratuita, exigiria um código próprio dentro do Kong. O modelo de erro que dá para configurar não tem espaço para o status, e o erro de token não usa esse modelo |
+
 ## Pontos em aberto
 
-1. **Versão do Kong:** qual versão e edição usar, já que as mais novas podem exigir licença. A
-   escolha também define como as métricas chegam ao New Relic.
-2. **Kong por ambiente:** um para homologação e outro para produção, ou um só para os dois.
-3. **Plano B para a Lambda:** se o Kong não puder chamar a Lambda diretamente, usar um endereço da
+1. **Plano B para a Lambda:** se o Kong não puder chamar a Lambda diretamente, usar um endereço da
    própria Lambda, protegido por uma chave que só o Kong conhece.
-4. **Formato dos erros do Kong:** aproximar do padrão do grupo (D-03) ou registrar a diferença.
-5. **Sites que podem chamar a API pelo navegador** (CORS).
-6. **Limites finais de chamadas,** depois do teste de carga.
+2. **Limites finais de chamadas,** depois do teste de carga.
+3. **Swagger online:** se o grupo publicar o Swagger, o endereço dele entra na lista do CORS.
