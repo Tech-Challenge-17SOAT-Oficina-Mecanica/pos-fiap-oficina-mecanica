@@ -13,7 +13,7 @@ Todas as propostas ficam em `docs/rfcs/`, com uma pasta por assunto.
 ## Organização
 
 - Cada proposta tem um `README.md` como documento de entrada.
-- Os arquivos de tarefas ficam na mesma pasta da proposta, preservando seus IDs e critérios.
+- As tarefas ficam em `tarefas.md`, na mesma pasta da proposta, preservando seus IDs e critérios.
 - Nomes de pastas usam letras minúsculas e palavras separadas por hífen.
 - Links entre propostas e ADRs são relativos e devem ser ajustados quando um arquivo mudar de lugar.
 
