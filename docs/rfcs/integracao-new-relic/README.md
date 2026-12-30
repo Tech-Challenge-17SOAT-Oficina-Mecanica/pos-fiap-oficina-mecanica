@@ -326,7 +326,7 @@ Esta RFC consolida a proposta discutida. A implementação depende da confirmaç
 
 ## 19. Compatibilidade com decisões e PRs relacionadas
 
-O plano de execução está em [Tarefas de implementação](tarefas-integracao-new-relic.md).
+O plano de execução está em [Tarefas de implementação](tarefas.md).
 
 ### Ajustes adicionais para revisão conjunta
 

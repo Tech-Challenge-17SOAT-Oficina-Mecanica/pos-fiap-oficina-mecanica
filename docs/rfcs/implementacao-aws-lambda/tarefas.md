@@ -1,11 +1,11 @@
 # Tarefas da implementação da AWS Lambda
 
-Plano vinculado à [RFC-003 – Estratégia de implementação da AWS Lambda](RFC-003-estrategia-aws-lambda.md).
+Plano vinculado à [RFC-003 – Estratégia de implementação da AWS Lambda](README.md).
 Todas as tarefas estão pendentes, e os responsáveis serão definidos pela equipe.
 
 As tarefas cobrem só a implementação da função de login por CPF, no repositório
 `app-lambda-oficina-auth`. A ligação com o Kong está nas
-[tarefas da integração do Kong com a AWS Lambda](tarefas-integracao-kong-lambda.md).
+[tarefas da integração do Kong com a AWS Lambda](../integracao-kong-lambda/tarefas.md).
 
 ## Visão geral
 

@@ -186,21 +186,21 @@ Medir o consumo e o impacto na aplicação antes da promoção; o plano gratuito
 
 ## Plano de implementação
 
-Cada tarefa possui um arquivo com responsáveis, dependências e critérios de aceite.
+As tarefas estão reunidas em [tarefas.md](tarefas.md), com responsáveis, dependências e critérios de aceite.
 Todas estão **pendentes**; a equipe definirá os responsáveis individuais na revisão.
 A implementação depende da aprovação desta RFC e da implantação do Kong.
 
 | ID | Tarefa | Dependência |
 | --- | --- | --- |
-| [KOT-01](KOT-01-confirmar-versoes-e-coleta.md) | Confirmar versões, edição e caminho de coleta | Revisão desta RFC |
-| [KOT-02](KOT-02-habilitar-metricas-do-kong.md) | Habilitar métricas do Kong e proteger o endpoint | [KOT-01](KOT-01-confirmar-versoes-e-coleta.md) e implantação do Kong |
-| [KOT-03](KOT-03-implantar-collector.md) | Implantar Collector e descoberta de pods | [KOT-02](KOT-02-habilitar-metricas-do-kong.md) |
-| [KOT-04](KOT-04-configurar-exportacao-otlp.md) | Configurar exportação OTLP e Secrets | [KOT-03](KOT-03-implantar-collector.md) e conta New Relic |
-| [KOT-05](KOT-05-validar-catalogo-de-metricas.md) | Validar catálogo, dimensões e unidades | [KOT-04](KOT-04-configurar-exportacao-otlp.md) |
-| [KOT-06](KOT-06-criar-dashboard.md) | Criar dashboard do gateway | [KOT-05](KOT-05-validar-catalogo-de-metricas.md) |
-| [KOT-07](KOT-07-configurar-alertas.md) | Configurar alertas e e-mail | [KOT-06](KOT-06-criar-dashboard.md) |
-| [KOT-08](KOT-08-validar-carga-e-interrupcoes.md) | Validar múltiplas réplicas, carga e interrupções | [KOT-06](KOT-06-criar-dashboard.md) e [KOT-07](KOT-07-configurar-alertas.md) |
-| [KOT-09](KOT-09-documentar-operacao-e-reversao.md) | Documentar operação, pipeline e reversão | [KOT-07](KOT-07-configurar-alertas.md) e [KOT-08](KOT-08-validar-carga-e-interrupcoes.md) |
+| [KOT-01](tarefas.md#kot-01) | Confirmar versões, edição e caminho de coleta | Revisão desta RFC |
+| [KOT-02](tarefas.md#kot-02) | Habilitar métricas do Kong e proteger o endpoint | [KOT-01](tarefas.md#kot-01) e implantação do Kong |
+| [KOT-03](tarefas.md#kot-03) | Implantar Collector e descoberta de pods | [KOT-02](tarefas.md#kot-02) |
+| [KOT-04](tarefas.md#kot-04) | Configurar exportação OTLP e Secrets | [KOT-03](tarefas.md#kot-03) e conta New Relic |
+| [KOT-05](tarefas.md#kot-05) | Validar catálogo, dimensões e unidades | [KOT-04](tarefas.md#kot-04) |
+| [KOT-06](tarefas.md#kot-06) | Criar dashboard do gateway | [KOT-05](tarefas.md#kot-05) |
+| [KOT-07](tarefas.md#kot-07) | Configurar alertas e e-mail | [KOT-06](tarefas.md#kot-06) |
+| [KOT-08](tarefas.md#kot-08) | Validar múltiplas réplicas, carga e interrupções | [KOT-06](tarefas.md#kot-06) e [KOT-07](tarefas.md#kot-07) |
+| [KOT-09](tarefas.md#kot-09) | Documentar operação, pipeline e reversão | [KOT-07](tarefas.md#kot-07) e [KOT-08](tarefas.md#kot-08) |
 
 Começar em homologação. Promover a produção após revisão das evidências e aprovação da equipe.
 
@@ -231,7 +231,6 @@ preservando o atendimento da API e do Kong. Avisar a equipe e suspender os alert
 3. Conta/região New Relic, responsável pela chave e orçamento.
 4. Limites de recursos, impacto aceitável, janelas, severidades e destinatários dos alertas.
 5. Responsáveis pelas tarefas e repositório de dashboards e alertas.
-6. Alinhamento entre `docs/RFC` e `docs/rfcs`, usada nos rascunhos de outras branches.
 
 Após a discussão, atualizar o status e as tarefas e registrar em ADR as decisões permanentes.
 
@@ -246,7 +245,7 @@ Consultadas em **18/12/2026**. Validar parâmetros na versão adotada.
 - [Ingestão OTLP](https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-otlp/) e [mapeamento de métricas no New Relic](https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-best-practices-metrics/).
 - [Notificações no New Relic](https://docs.newrelic.com/docs/alerts/get-notified/intro-notifications/).
 
-Rascunhos relacionados, ainda sujeitos à aprovação:
+Propostas relacionadas:
 
-- `origin/docs/rfc-kong-gateway`: `docs/rfcs/RFC-001-estrategia-kong-gateway.md`.
-- `origin/docs/rfc-new-relic`: `docs/rfcs/integracao-new-relic.md` e `docs/rfcs/tarefas-integracao-new-relic.md`.
+- [Implementação do Kong Gateway](../implementacao-kong-gateway/README.md) e [tarefas](../implementacao-kong-gateway/tarefas.md).
+- [Integração de observabilidade com New Relic](../integracao-new-relic/README.md) e [tarefas](../integracao-new-relic/tarefas.md).

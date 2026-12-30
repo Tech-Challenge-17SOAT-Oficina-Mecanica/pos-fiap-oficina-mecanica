@@ -4,7 +4,7 @@
 
 **Status:** Aberta para comentários
 
-**Decisão relacionada:** [ADR-002 – Utilizar o Kong como API Gateway](../adrs/ADR-002-kong-como-api-gateway.md)
+**Decisão relacionada:** [ADR-002 – Utilizar o Kong como API Gateway](../../adrs/ADR-002-kong-como-api-gateway.md)
 
 ## Resumo
 
@@ -25,9 +25,9 @@ O sistema precisa de três coisas que esse cenário não atende:
 - monitoramento de tempo de resposta, disponibilidade e erros, com logs que permitam seguir cada
   requisição.
 
-A escolha da AWS ([ADR-001](../adrs/ADR-001-aws-como-provedora-de-nuvem.md)), do Kong
-([ADR-002](../adrs/ADR-002-kong-como-api-gateway.md)) e do New Relic
-([ADR-003](../adrs/ADR-003-new-relic-para-observabilidade.md)) já está registrada. Esta RFC detalha
+A escolha da AWS ([ADR-001](../../adrs/ADR-001-aws-como-provedora-de-nuvem.md)), do Kong
+([ADR-002](../../adrs/ADR-002-kong-como-api-gateway.md)) e do New Relic
+([ADR-003](../../adrs/ADR-003-new-relic-para-observabilidade.md)) já está registrada. Esta RFC detalha
 o que a ADR-002 deixou para depois: quais tokens o Kong confere e como ele se organiza.
 
 Ao preparar o login por CPF, encontramos quatro pontos no código atual que precisam de ajuste:
@@ -154,7 +154,7 @@ só permite consultar as próprias OS e decidir sobre os orçamentos.
 
 Como define a ADR-002, o Kong chama a Lambda diretamente pela AWS, sem que ela precise de endereço
 público. As tarefas dessa ligação estão nas
-[tarefas da integração do Kong com a AWS Lambda](tarefas-integracao-kong-lambda.md).
+[tarefas da integração do Kong com a AWS Lambda](../integracao-kong-lambda/tarefas.md).
 
 ### Erros
 
@@ -188,7 +188,7 @@ logs. Com ele, dá para seguir o caminho completo de uma requisição.
 6. Registrar as decisões finais em ADRs.
 
 As tarefas de cada passo estão em
-[Tarefas da implementação do Kong Gateway](tarefas-implementacao-kong-gateway.md).
+[Tarefas da implementação do Kong Gateway](tarefas.md).
 
 ### Como vamos validar
 
@@ -231,7 +231,7 @@ As tarefas de cada passo estão em
 ## Alternativas consideradas
 
 **Gateway:** a escolha do Kong e a comparação com as alternativas estão na
-[ADR-002](../adrs/ADR-002-kong-como-api-gateway.md).
+[ADR-002](../../adrs/ADR-002-kong-como-api-gateway.md).
 
 **Onde conferir o token:**
 

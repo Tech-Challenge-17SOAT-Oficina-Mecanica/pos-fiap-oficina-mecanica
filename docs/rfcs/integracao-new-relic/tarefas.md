@@ -1,6 +1,6 @@
 # Tarefas de implementação da observabilidade
 
-Plano vinculado à [RFC de integração New Relic](integracao-new-relic.md). Todas as tarefas estão pendentes. Responsáveis individuais serão definidos pela equipe. As decisões propostas dependem de aprovação conjunta das RFCs relacionadas.
+Plano vinculado à [RFC de integração New Relic](README.md). Todas as tarefas estão pendentes. Responsáveis individuais serão definidos pela equipe. As decisões propostas dependem de aprovação conjunta das RFCs relacionadas.
 
 ## Preparação
 
